@@ -8,6 +8,12 @@ import { env } from './config/env.js';
 import { swaggerDocument } from './config/swagger.js';
 import authRoutes from './routes/authRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
+import workflowRoutes from './routes/workflowRoutes.js';
+import userRoutes from './routes/userRoutes.js';
+import leaveBalanceRoutes from './routes/leaveBalanceRoutes.js';
+import requestRoutes from './routes/requestRoutes.js';
+import managerChangeRoutes from './routes/managerChangeRoutes.js';
+import notificationRoutes from './routes/notificationRoutes.js';
 import { AppError } from './utils/AppError.js';
 
 export const app = express();
@@ -22,6 +28,12 @@ app.get('/api/v1/health', health);
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/admin', adminRoutes);
+app.use('/api/v1/workflows', workflowRoutes);
+app.use('/api/v1/users', userRoutes);
+app.use('/api/v1/leave-balance', leaveBalanceRoutes);
+app.use('/api/v1/requests', requestRoutes);
+app.use('/api/v1/manager-change-requests', managerChangeRoutes);
+app.use('/api/v1/notifications', notificationRoutes);
 app.use((_req, _res, next) => next(new AppError(404, 'This endpoint was not found.')));
 app.use((error, _req, res, _next) => {
   const status = Number(error.status) || (error.code === 11000 ? 409 : error.name === 'ValidationError' ? 400 : 500);

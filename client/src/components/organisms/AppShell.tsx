@@ -6,12 +6,13 @@ import { clearToken } from '../../app/services/token';
 import { logout } from '../../features/auth/sessionSlice';
 import { Brand } from '../atoms/Brand';
 import { Button } from '../atoms/Button';
+import { NotificationBell } from '../molecules/NotificationBell';
 import './organisms.scss';
 
 const linksByRole = {
-  EMPLOYEE: [['Dashboard', '/dashboard', '⌂'], ['My Requests', '/requests', '▤'], ['New Request', '/requests/new', '+']],
-  MANAGER: [['Dashboard', '/dashboard', '⌂'], ['Approval Inbox', '/inbox', '▣'], ['My Requests', '/requests', '▤'], ['Delegations', '/delegations', '⇄']],
-  HR: [['Dashboard', '/dashboard', '⌂'], ['Approval Inbox', '/inbox', '▣'], ['My Requests', '/requests', '▤'], ['Delegations', '/delegations', '⇄'], ['All Requests', '/all-requests', '▤'], ['Audit', '/audit', '◷']],
+  EMPLOYEE: [['Dashboard', '/dashboard', '⌂'], ['My Requests', '/requests', '▤'], ['New Request', '/requests/new', '+'], ['My Manager', '/my-manager', '⇄']],
+  MANAGER: [['Dashboard', '/dashboard', '⌂'], ['Approval Inbox', '/inbox', '▣'], ['My Requests', '/requests', '▤'], ['New Request', '/requests/new', '+'], ['Delegations', '/delegations', '⇄']],
+  HR: [['Dashboard', '/dashboard', '⌂'], ['Approval Inbox', '/inbox', '▣'], ['My Requests', '/requests', '▤'], ['New Request', '/requests/new', '+'], ['Delegations', '/delegations', '⇄'], ['All Requests', '/all-requests', '▤'], ['Audit', '/audit', '◷']],
   ADMIN: [['Dashboard', '/dashboard', '⌂'], ['Workflows', '/workflows', '⑂'], ['Users', '/users', '♙'], ['Manager Requests', '/manager-requests', '⇄'], ['All Requests', '/all-requests', '▤'], ['Audit', '/audit', '◷']],
 } as const;
 
@@ -35,7 +36,7 @@ export function AppShell() {
         {links.map(([label, path, icon]) => <NavLink key={path} to={path} onClick={() => setMenuOpen(false)} className={({ isActive }) => `nav-link${isActive ? ' nav-link--active' : ''}`}><span aria-hidden="true">{icon}</span>{label}</NavLink>)}
       </nav>
       <div className="topbar__right">
-        {user && <><span className="topbar__role"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2" /><path d="M5.5 20c.5-3.5 2.7-5.2 6.5-5.2s6 1.7 6.5 5.2" /></svg>{roleLabel(user.role)}</span><div className="profile-control"><button className="avatar profile-control__trigger" aria-label={`Open profile menu for ${user.name}`} aria-expanded={profileOpen} onClick={() => setProfileOpen((open) => !open)}>{initials(user.name)}</button>{profileOpen && <div className="profile-popover"><b>{user.name}</b><span>{user.email}</span><Button tone="quiet" onClick={signOut}>Sign out</Button></div>}</div></>}
+        {user && <><NotificationBell /><span className="topbar__role"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2" /><path d="M5.5 20c.5-3.5 2.7-5.2 6.5-5.2s6 1.7 6.5 5.2" /></svg>{roleLabel(user.role)}</span><div className="profile-control"><button className="avatar profile-control__trigger" aria-label={`Open profile menu for ${user.name}`} aria-expanded={profileOpen} onClick={() => setProfileOpen((open) => !open)}>{initials(user.name)}</button>{profileOpen && <div className="profile-popover"><b>{user.name}</b><span>{user.email}</span><Button tone="quiet" onClick={signOut}>Sign out</Button></div>}</div></>}
         <button className="menu-toggle" aria-expanded={menuOpen} aria-label="Toggle navigation" onClick={() => setMenuOpen((value) => !value)}>{menuOpen ? '×' : '☰'}</button>
       </div>
     </header>

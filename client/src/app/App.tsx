@@ -12,6 +12,7 @@ import { RegisterPage } from '../features/auth/RegisterPage';
 
 const DashboardPage = lazy(() => import('../features/dashboard/DashboardPage'));
 const PlaceholderPage = lazy(() => import('../features/shell/PlaceholderPage'));
+const ApprovalWorkspacePage = lazy(() => import('../features/approvalWorkspace/ApprovalWorkspacePage').then((module) => ({ default: module.ApprovalWorkspacePage })));
 
 export function App() {
   const dispatch = useAppDispatch();
@@ -32,13 +33,15 @@ export function App() {
       <Route element={<AppShell />}>
         <Route index element={<Navigate to={user ? '/dashboard' : '/login'} replace />} />
         <Route path="/dashboard" element={user ? <Suspense fallback={<LoadingPage />}><DashboardPage /></Suspense> : <Navigate to="/login" replace state={{ from: location }} />} />
-        <Route path="/requests" element={user ? <Suspense fallback={<LoadingPage />}><PlaceholderPage page="My Requests" milestone="Milestone 2" /></Suspense> : <Navigate to="/login" replace />} />
-        <Route path="/requests/new" element={user ? <Suspense fallback={<LoadingPage />}><PlaceholderPage page="New Request" milestone="Milestone 2" /></Suspense> : <Navigate to="/login" replace />} />
+        <Route path="/requests" element={user && user.role !== 'ADMIN' ? <Suspense fallback={<LoadingPage />}><ApprovalWorkspacePage kind="requests" /></Suspense> : user ? <Navigate to="/unauthorized" replace /> : <Navigate to="/login" replace />} />
+        <Route path="/requests/new" element={user && user.role !== 'ADMIN' ? <Suspense fallback={<LoadingPage />}><ApprovalWorkspacePage kind="new-request" /></Suspense> : user ? <Navigate to="/unauthorized" replace /> : <Navigate to="/login" replace />} />
+        <Route path="/requests/:id" element={user ? <Suspense fallback={<LoadingPage />}><ApprovalWorkspacePage kind="requests" /></Suspense> : <Navigate to="/login" replace />} />
+        <Route path="/my-manager" element={user?.role === 'EMPLOYEE' ? <Suspense fallback={<LoadingPage />}><ApprovalWorkspacePage kind="my-manager" /></Suspense> : <Navigate to="/unauthorized" replace />} />
         <Route path="/inbox" element={user ? <RolePage allowed={['MANAGER', 'HR']} page="Approval Inbox" milestone="Milestone 3" /> : <Navigate to="/login" replace />} />
         <Route path="/delegations" element={user ? <RolePage allowed={['MANAGER', 'HR']} page="Delegations" milestone="Milestone 3" /> : <Navigate to="/login" replace />} />
-        <Route path="/workflows" element={user ? <RolePage allowed={['ADMIN']} page="Workflow Settings" milestone="Milestone 2" /> : <Navigate to="/login" replace />} />
-        <Route path="/users" element={user ? <RolePage allowed={['ADMIN']} page="People & Roles" milestone="Milestone 2" /> : <Navigate to="/login" replace />} />
-        <Route path="/manager-requests" element={user ? <RolePage allowed={['ADMIN']} page="Manager Requests" milestone="Milestone 2" /> : <Navigate to="/login" replace />} />
+        <Route path="/workflows" element={user?.role === 'ADMIN' ? <Suspense fallback={<LoadingPage />}><ApprovalWorkspacePage kind="workflows" /></Suspense> : user ? <Navigate to="/unauthorized" replace /> : <Navigate to="/login" replace />} />
+        <Route path="/users" element={user?.role === 'ADMIN' ? <Suspense fallback={<LoadingPage />}><ApprovalWorkspacePage kind="users" /></Suspense> : user ? <Navigate to="/unauthorized" replace /> : <Navigate to="/login" replace />} />
+        <Route path="/manager-requests" element={user?.role === 'ADMIN' ? <Suspense fallback={<LoadingPage />}><ApprovalWorkspacePage kind="manager-requests" /></Suspense> : user ? <Navigate to="/unauthorized" replace /> : <Navigate to="/login" replace />} />
         <Route path="/all-requests" element={user ? <RolePage allowed={['HR', 'ADMIN']} page="All Requests" milestone="Milestone 4" /> : <Navigate to="/login" replace />} />
         <Route path="/audit" element={user ? <RolePage allowed={['HR', 'ADMIN']} page="Audit Explorer" milestone="Milestone 4" /> : <Navigate to="/login" replace />} />
         <Route path="/unauthorized" element={<Suspense fallback={<LoadingPage />}><PlaceholderPage page="Access restricted" milestone="You don't have permission to open this page." /></Suspense>} />

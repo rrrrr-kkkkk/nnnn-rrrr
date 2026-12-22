@@ -21,16 +21,36 @@ export const api = createApi({
     }
     return result;
   },
-  tagTypes: ['Session'],
+  tagTypes: ['Session', 'Users', 'Requests', 'Workflows', 'ManagerChanges', 'Notifications'],
   endpoints: (build) => ({
     me: build.query<User, void>({ query: () => '/auth/me' }),
     login: build.mutation<{ token: string; user: User }, { email: string; password: string }>({ query: (body) => ({ url: '/auth/login', method: 'POST', body }) }),
     register: build.mutation<{ token: string; user: User }, { name: string; email: string; password: string }>({ query: (body) => ({ url: '/auth/register', method: 'POST', body }) }),
     logout: build.mutation<void, void>({ query: () => ({ url: '/auth/logout', method: 'POST' }) }),
     health: build.query<{ server: 'UP' | 'DOWN'; database: 'UP' | 'DOWN' }, void>({ query: () => `${API_ROOT}/health` }),
+    users: build.query<Page<User>, { page?: number; size?: number; search?: string; role?: string; sort?: string }>({ query: (params) => ({ url: '/users', params }), providesTags: ['Users'] }),
+    updateUser: build.mutation<User, { id: string; role: Role; managerId: string; leaveBalance: number }>({ query: ({ id, ...body }) => ({ url: `/users/${id}`, method: 'PUT', body }), invalidatesTags: ['Users'] }),
+    leaveBalance: build.query<{ balance: number }, void>({ query: () => '/leave-balance' }),
+    workflows: build.query<Workflow[], void>({ query: () => '/workflows', providesTags: ['Workflows'] }),
+    saveWorkflow: build.mutation<Workflow, { id?: string; type: string; steps: WorkflowStep[] }>({ query: ({ id, ...body }) => ({ url: id ? `/workflows/${id}` : '/workflows', method: id ? 'PUT' : 'POST', body }), invalidatesTags: ['Workflows'] }),
+    requests: build.query<Page<ApprovalRequest>, { page?: number; size?: number; status?: string; type?: string; sort?: string }>({ query: (params) => ({ url: '/requests', params }), providesTags: ['Requests'] }),
+    request: build.query<ApprovalRequest, string>({ query: (id) => `/requests/${id}`, providesTags: ['Requests'] }),
+    createRequest: build.mutation<ApprovalRequest, Record<string, string | number>>({ query: (body) => ({ url: '/requests', method: 'POST', body }), invalidatesTags: ['Requests', 'Session'] }),
+    withdrawRequest: build.mutation<ApprovalRequest, string>({ query: (id) => ({ url: `/requests/${id}/withdraw`, method: 'POST' }), invalidatesTags: ['Requests'] }),
+    managerChanges: build.query<Page<ManagerChange>, { page?: number; size?: number; sort?: string }>({ query: (params) => ({ url: '/manager-change-requests', params }), providesTags: ['ManagerChanges'] }),
+    createManagerChange: build.mutation<ManagerChange, { managerId: string; reason: string }>({ query: (body) => ({ url: '/manager-change-requests', method: 'POST', body }), invalidatesTags: ['ManagerChanges'] }),
+    decideManagerChange: build.mutation<ManagerChange, { id: string; decision: 'APPROVE' | 'REJECT'; comment: string }>({ query: ({ id, ...body }) => ({ url: `/manager-change-requests/${id}/decision`, method: 'POST', body }), invalidatesTags: ['ManagerChanges', 'Users'] }),
+    notifications: build.query<Page<NotificationItem> & { unread: number }, { page?: number; size?: number }>({ query: (params) => ({ url: '/notifications', params }), providesTags: ['Notifications'] }),
+    markNotificationRead: build.mutation<{ id: string; readAt: string }, string>({ query: (id) => ({ url: `/notifications/${id}/read`, method: 'POST' }), invalidatesTags: ['Notifications'] }),
   }),
 });
 
 export type Role = 'EMPLOYEE' | 'MANAGER' | 'HR' | 'ADMIN';
 export interface User { id: string; name: string; email: string; role: Role; managerId?: string; managerName?: string; leaveBalance: number; }
-export const { useMeQuery, useLoginMutation, useRegisterMutation, useLogoutMutation, useHealthQuery } = api;
+export interface Page<T> { items: T[]; page: number; size: number; total: number; pages: number; }
+export interface WorkflowStep { approver: 'MANAGER' | 'HR' | 'ADMIN'; timeout: number; timeoutUnit: 'MINUTES' | 'HOURS' | 'DAYS'; condition: { field: 'ALWAYS' | 'DAYS' | 'AMOUNT'; operator: 'GT' | 'GTE' | 'LT' | 'LTE'; value: number }; }
+export interface Workflow { id: string; type: 'LEAVE' | 'WFH' | 'EXPENSE'; version: number; steps: WorkflowStep[]; }
+export interface ApprovalRequest { id: string; ownerId: string; ownerName?: string; type: string; status: string; title: string; reason: string; startDate?: string; endDate?: string; days?: number; amount?: number; currency?: string; createdAt: string; }
+export interface ManagerChange { id: string; employeeId: string; employeeName?: string; managerId: string; managerName?: string; reason: string; status: string; comment?: string; createdAt: string; }
+export interface NotificationItem { id: string; entityType: string; entityId: string; message: string; createdAt: string; readAt: string | null; }
+export const { useMeQuery, useLoginMutation, useRegisterMutation, useLogoutMutation, useHealthQuery, useUsersQuery, useUpdateUserMutation, useLeaveBalanceQuery, useWorkflowsQuery, useSaveWorkflowMutation, useRequestsQuery, useRequestQuery, useCreateRequestMutation, useWithdrawRequestMutation, useManagerChangesQuery, useCreateManagerChangeMutation, useDecideManagerChangeMutation, useNotificationsQuery, useMarkNotificationReadMutation } = api;

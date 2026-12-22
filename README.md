@@ -1,6 +1,6 @@
 # ApproveIt
 
-ApproveIt is a leave and approval workflow app. This delivery is **Milestone 1: Project Foundation and Authentication**.
+ApproveIt is a leave and approval workflow app. This delivery includes **Milestone 1** and core **Milestone 2: Workflows, Users and Requests** features.
 
 ## Milestone 1 status
 
@@ -14,7 +14,16 @@ The Milestone 1 foundation is implemented:
 - JWT authentication, role checks, request validation and one shared API error/toast handler.
 - Jest, React Testing Library and Supertest tests. Run the coverage command to see the current measured result.
 
-Milestone 1 does not include request creation, approval, delegation, workflow editing or request statistics. The related navigation items are placeholders for later milestones.
+Milestone 1 setup and authentication remain available. The following Milestone 2 features are implemented:
+
+- Admin workflow builder for Leave, Work From Home and Expense Claim. Steps, conditions, timeout units and workflow versions are stored in MongoDB. A submitted request keeps a snapshot of the workflow version it used.
+- Employee request forms, paginated request lists, request details and withdrawal of pending requests. The API rejects requests without a manager, Leave beyond the assigned balance, invalid dates and overlapping pending Leave/WFH dates.
+- Managers and HR can submit and track their own requests too; the workflow resolves their Manager step to their own reporting manager.
+- Admin user management for role, reporting manager and leave balance. The API rejects self-reporting, non-Manager reporting targets and reporting loops.
+- Employee manager-change requests and Admin approve/reject decisions. A rejection needs a comment; decisions are saved to the audit collection and notify the employee and requested Manager.
+- RTK Query data endpoints with cache invalidation, a shared `useDebounce` hook for user search, and server-backed sort controls for list screens.
+
+Approval actions, inbox and timeout execution remain Milestone 3 work. Milestone 2 requests start in Pending and can be withdrawn; they cannot be approved until the approval engine is added.
 
 ## Requirements
 
@@ -114,7 +123,7 @@ Run tests and print the Jest coverage report:
 npm run test:coverage
 ```
 
-The current suite has 46 tests. Its measured coverage is **96.33% statements, 90.10% branches, 95.09% functions and 99.52% lines**, above the 75% threshold. The command prints the exact report.
+The current suite has **75 passing tests**. The generated coverage summary is **89.48% statements, 80.75% branches, 81.88% functions and 96.21% lines**, above the 75% requirement. Jest also writes the detailed HTML report to `coverage/lcov-report/index.html` after you run the command.
 
 ## Manual Milestone 1 acceptance checks
 
@@ -124,7 +133,7 @@ Use a new email address for the registration checks. Keep the API and client run
 
 1. Open <http://localhost:4000/health>. Expect HTTP `200` and `{"server":"UP","database":"UP"}`.
 2. Open <http://localhost:5173/login>, sign in, and confirm the app shell shows the links for that account’s role.
-3. Open a later-milestone link such as **My Requests**. It should show a clearly labelled placeholder rather than fabricated request data.
+3. Confirm the top navigation shows the links allowed for the signed-in role. Milestone 2 links now open request, workflow and user screens backed by the API.
 
 ### 1.2 API layer, authentication and errors
 
@@ -181,6 +190,53 @@ db.users.updateOne(
 
 Changing the role in MongoDB is only a local test setup step. Public registration still cannot assign an Admin role. Milestone 1 uses the Admin health endpoint as its protected API example; request and workflow features come later.
 
+## Milestone 2 API and manual checks
+
+All endpoints below use the `/api/v1` base path. Protected calls take the bearer token returned by `/auth/login`. Paginated lists return `{ "items": [], "page": 1, "size": 10, "total": 0, "pages": 0 }`. Errors return `{ "message": "...", "fields": {} }` when field errors apply.
+
+| Method and path | Access | Purpose |
+| --- | --- | --- |
+| `GET /workflows`, `GET /workflows/:id` | Admin | Read workflow definitions |
+| `POST /workflows`, `PUT /workflows/:id` | Admin | Create or version a workflow |
+| `GET /users?page=1&size=10&search=alex&role=MANAGER&sort=name` | Signed in | Search, sort and paginate users and Manager options |
+| `PUT /users/:id` | Admin | Update role, manager and leave balance |
+| `GET /leave-balance` | Signed in | Read own leave balance |
+| `POST /requests`, `GET /requests?page=1&size=10&sort=-createdAt`, `GET /requests/:id` | Employee, Manager or HR (own requests) | Raise and track requests |
+| `POST /requests/:id/withdraw` | Employee, Manager or HR (owner) | Withdraw a pending request |
+| `POST /manager-change-requests`, `GET /manager-change-requests` | Employee (own) / Admin (all) | Request or list manager changes |
+| `POST /manager-change-requests/:id/decision` | Admin | Approve or reject with a required rejection comment |
+| `GET /notifications`, `POST /notifications/:id/read` | Signed in (own notifications) | View notification inbox/unread count and mark an item read |
+
+Example workflow body:
+
+```json
+{
+  "type": "LEAVE",
+  "steps": [
+    { "approver": "MANAGER", "timeout": 7, "timeoutUnit": "HOURS", "condition": { "field": "ALWAYS", "operator": "GT", "value": 0 } },
+    { "approver": "HR", "timeout": 10, "timeoutUnit": "DAYS", "condition": { "field": "DAYS", "operator": "GTE", "value": 3 } },
+    { "approver": "ADMIN", "timeout": 15, "timeoutUnit": "DAYS", "condition": { "field": "DAYS", "operator": "GTE", "value": 10 } }
+  ]
+}
+```
+
+Example Leave request body (dates are inclusive; Saturday and Sunday are not counted as leave days):
+
+```json
+{ "type": "LEAVE", "title": "Family event", "reason": "Travel to attend a family event.", "startDate": "2026-12-28", "endDate": "2026-12-29" }
+```
+
+### Milestone 2 acceptance checks
+
+1. Sign in as Admin and open **Workflows**. Save one workflow for each request type with at least one step. Change an HR condition or timeout, save again, and confirm the version number increases. An Employee calling `GET /api/v1/workflows` should get `403`; no token should get `401`.
+2. In **Users**, make one test account a Manager and assign it as another user's manager. Set the Employee leave balance to 20. Try assigning the user to themselves, a non-Manager, or a circular reporting line; expect a validation error.
+3. Sign in as the Employee and open **New Request**. Submit Leave, Work From Home and Expense requests. Open **My Requests** and confirm list, status and details. Withdraw a Pending request and confirm the row updates without a page reload.
+4. Try a Leave longer than the account balance, a date range overlapping another pending Leave/WFH request, reversed dates, and a request while no reporting manager is assigned. Each should be rejected with a readable message.
+5. In **My Manager**, request one of the configured Managers. Try a second request before the first is decided; expect a conflict. As Admin, approve one request and reject another with a comment. Confirm the Employee's manager changes on approval and that the Employee and chosen Manager see notification items in the top bar bell. They can open the item and mark it read.
+6. Search users quickly by name or email and move between pages. Results should refresh after Admin edits. Only the Admin can save workflows or user role changes.
+
+Milestone 2 does not yet implement approval decisions or timeout processing. Those belong to Milestone 3.
+
 ## Environment settings
 
 Server variables are documented in `server/.env.example`:
@@ -204,14 +260,15 @@ client/src/
   features/auth/       Login, registration and session state
   features/dashboard/  Signed-in Employee dashboard
   features/shell/      Later-milestone placeholders
+  features/approvalWorkspace/ Workflow, request and people screens
   styles/              SCSS tokens and global styles
 server/src/
   config/              Environment and API documentation
   controllers/         HTTP request handlers
   middleware/          Authentication, validation and async errors
-  models/              Mongoose user model
+  models/              Mongoose user, request, workflow and manager request models
   routes/              Authentication and Admin access routes
-  services/            Registration and login rules
+  services/            Authentication, user, request and workflow rules
 test/                  Jest, Babel and shared test setup
 ```
 

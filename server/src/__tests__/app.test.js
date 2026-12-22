@@ -63,6 +63,18 @@ describe('Milestone 1 HTTP surface', () => {
     await request(app).get('/api/v1/admin/health').set('authorization', `Bearer ${tokenFor(admin.id)}`).expect(200, { message: 'Admin access granted.' });
   });
 
+  it('keeps new workflow APIs behind authentication and Admin role checks', async () => {
+    await request(app).get('/api/v1/workflows').expect(401);
+    User.findById = jest.fn().mockReturnValue({ populate: () => Promise.resolve(employee) });
+    await request(app).get('/api/v1/workflows').set('authorization', `Bearer ${tokenFor(employee.id)}`).expect(403);
+  });
+
+  it('validates new request forms before entering the request service', async () => {
+    User.findById = jest.fn().mockReturnValue({ populate: () => Promise.resolve(employee) });
+    const response = await request(app).post('/api/v1/requests').set('authorization', `Bearer ${tokenFor(employee.id)}`).send({ type: 'LEAVE', reason: '' }).expect(400);
+    expect(response.body).toMatchObject({ message: expect.any(String), fields: { reason: expect.any(String) } });
+  });
+
   it('returns the consistent 404 error shape for unknown routes', async () => {
     await request(app).get('/api/v1/not-here').expect(404, { message: 'This endpoint was not found.' });
   });

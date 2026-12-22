@@ -1,7 +1,7 @@
 import { Provider } from 'react-redux';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { store } from '../../../app/store';
-import { useAppDispatch, useAppSelector } from '../hooks';
+import { useAppDispatch, useAppSelector, useDebounce } from '../hooks';
 import { setUser, logout } from '../../auth/sessionSlice';
 
 function HookHarness() {
@@ -18,5 +18,23 @@ describe('typed Redux hooks', () => {
     expect(screen.getByText('Signed out')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Set user' }));
     expect(screen.getByText('Hook User')).toBeInTheDocument();
+  });
+});
+
+describe('useDebounce', () => {
+  afterEach(() => jest.useRealTimers());
+
+  it('updates after the delay and cancels a pending timer when the value changes', () => {
+    jest.useFakeTimers();
+    const { result, rerender, unmount } = renderHook(({ value }) => useDebounce(value, 300), { initialProps: { value: 'first' } });
+    rerender({ value: 'second' });
+    expect(result.current).toBe('first');
+    act(() => jest.advanceTimersByTime(299));
+    expect(result.current).toBe('first');
+    act(() => jest.advanceTimersByTime(1));
+    expect(result.current).toBe('second');
+    rerender({ value: 'third' });
+    unmount();
+    act(() => jest.advanceTimersByTime(300));
   });
 });
