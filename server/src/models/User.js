@@ -7,6 +7,7 @@ const userSchema = new mongoose.Schema({
   role: { type: String, enum: ['EMPLOYEE', 'MANAGER', 'HR', 'ADMIN'], default: 'EMPLOYEE', required: true },
   managerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   leaveBalance: { type: Number, default: 0, min: 0 },
+  leaveDebitedRequests: { type: [mongoose.Schema.Types.ObjectId], default: [] },
   active: { type: Boolean, default: true },
 }, { timestamps: true, versionKey: false });
 

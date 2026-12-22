@@ -16,3 +16,9 @@ export const managerChanges = async (req, res) => res.json(await service.listMan
 export const decideManagerChange = async (req, res) => res.json(await service.decideManagerChange(req.user, req.params.id, req.body));
 export const notifications = async (req, res) => res.json(await service.listNotifications(req.user, req.query));
 export const markNotificationRead = async (req, res) => res.json(await service.markNotificationRead(req.user, req.params.id));
+export const approvalInbox = async (req, res) => res.json(await service.listApprovalInbox(req.user, req.query));
+export const decideRequest = async (req, res) => res.json(await service.decideRequest(req.user, req.params.id, req.body));
+export const resubmitRequest = async (req, res) => res.json(await service.resubmitRequest(req.user, req.params.id, req.body));
+export const delegations = async (req, res) => res.json(await service.listDelegations(req.user, req.query));
+export const createDelegation = async (req, res) => res.status(201).json(await service.createDelegation(req.user, req.body));
+export const revokeDelegation = async (req, res) => res.json(await service.revokeDelegation(req.user, req.params.id));

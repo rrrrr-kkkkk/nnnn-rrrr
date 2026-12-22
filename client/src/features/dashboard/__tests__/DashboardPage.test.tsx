@@ -7,6 +7,13 @@ import { setUser } from '../../auth/sessionSlice';
 import { logout } from '../../auth/sessionSlice';
 import DashboardPage from '../DashboardPage';
 
+jest.mock('../../../app/services/api', () => ({
+  api: { reducerPath: 'api', reducer: () => ({}), middleware: () => (next: (action: unknown) => unknown) => (action: unknown) => next(action) },
+  useRequestsQuery: () => ({ data: { items: [], total: 0 }, isLoading: false }),
+  useLeaveBalanceQuery: () => ({ data: { balance: 5 } }),
+  useApprovalInboxQuery: () => ({ data: { items: [], total: 0 } }),
+}));
+
 afterEach(() => jest.useRealTimers());
 
 describe('Employee dashboard', () => {

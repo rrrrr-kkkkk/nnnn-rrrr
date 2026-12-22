@@ -1,6 +1,6 @@
 # ApproveIt
 
-ApproveIt is a leave and approval workflow app. This delivery includes **Milestone 1** and core **Milestone 2: Workflows, Users and Requests** features.
+ApproveIt is a leave and approval workflow app. This delivery includes **Milestones 1, 2 and 3**: authentication, request management, approvals, inboxes, delegation and automatic deadlines.
 
 ## Milestone 1 status
 
@@ -23,7 +23,7 @@ Milestone 1 setup and authentication remain available. The following Milestone 2
 - Employee manager-change requests and Admin approve/reject decisions. A rejection needs a comment; decisions are saved to the audit collection and notify the employee and requested Manager.
 - RTK Query data endpoints with cache invalidation, a shared `useDebounce` hook for user search, and server-backed sort controls for list screens.
 
-Approval actions, inbox and timeout execution remain Milestone 3 work. Milestone 2 requests start in Pending and can be withdrawn; they cannot be approved until the approval engine is added.
+Milestone 3 adds sequential approval decisions, send back and resubmit, request timelines, Manager delegation, notifications, role scoped approval inboxes and deadline processing. Timed-out approval steps are automatically approved and the next step's timer begins. Workflow edits affect new submissions; existing requests keep their saved workflow snapshot and deadlines.
 
 ## Requirements
 
@@ -235,7 +235,37 @@ Example Leave request body (dates are inclusive; Saturday and Sunday are not cou
 5. In **My Manager**, request one of the configured Managers. Try a second request before the first is decided; expect a conflict. As Admin, approve one request and reject another with a comment. Confirm the Employee's manager changes on approval and that the Employee and chosen Manager see notification items in the top bar bell. They can open the item and mark it read.
 6. Search users quickly by name or email and move between pages. Results should refresh after Admin edits. Only the Admin can save workflows or user role changes.
 
-Milestone 2 does not yet implement approval decisions or timeout processing. Those belong to Milestone 3.
+## Milestone 3: Approvals and delegation
+
+The default Leave workflow routes 1–2 working days to the Manager, 3–9 to the Manager and HR, and 10 or more to the Manager, HR and Admin. Defaults are stored as editable workflow conditions. Timeout defaults are 7 days for Manager, 10 for HR and 15 for Admin. Timeouts use elapsed timestamps; when one expires, that step is automatically approved and recorded as a System event. Admin alone can edit workflows. A Manager or HR who submits a request must have their own reporting Manager, who becomes the first approver.
+
+| Method and path | Access | Purpose |
+| --- | --- | --- |
+| `GET /approvals/inbox?page=1&size=10` | Manager, HR, Admin | List pending requests assigned to the current approver, including active Manager delegates |
+| `POST /approvals/:id/decision` | Current assigned approver or active delegate | Approve, reject or send back the current step |
+| `POST /approvals/:id/resubmit` | Request owner, after Send back | Update title/reason and restart the saved approval chain |
+| `GET /delegations` | Manager | List delegations involving the current Manager |
+| `POST /delegations` | Manager | Delegate coverage to another active Manager for a start/end period |
+| `POST /delegations/:id/revoke` | Delegating Manager | Revoke a delegation |
+
+Decision body:
+
+```json
+{ "action": "APPROVE", "comment": "Reviewed" }
+```
+
+`action` can be `APPROVE`, `REJECT` or `SEND_BACK`. Reject and Send back require a comment. After final Leave approval, the balance is debited once. Request detail shows step statuses, due timestamps and event history. Owners, named approvers and active delegates can read a request; unrelated users receive `403`.
+
+### Milestone 3 acceptance checks
+
+1. As Admin, configure Leave with Manager (always, 7 days), HR (days at least 3, 10 days), Admin (days at least 10, 15 days). Save and confirm the workflow version increases. Submit a 2-day, 5-day and 10-day Leave as an Employee. Their step lists should be Manager; Manager + HR; Manager + HR + Admin.
+2. Sign in as the Employee's Manager. Approve the 2-day request from Approval inbox. Confirm the owner sees the Manager event, the request is Approved and Leave balance falls once. Try deciding again; expect `409`.
+3. On a 5-day request, Send back with a comment. Confirm the owner sees it and can update title/reason then resubmit. The Manager step restarts with a new due timestamp, and history retains both events. Send back or Reject without a comment should return `400`.
+4. As Manager, create a future delegation to another active Manager. Confirm the delegate is notified, sees the pending approval during the active interval and can act. Audit history should show the actual actor and that they acted for the delegating Manager. Revoke and confirm the delegate no longer gets active approval access.
+5. Verify deadline handling with a short timeout such as one minute. Leave the step untouched past its due timestamp. Within the scheduler interval, expect a System auto-approval event. If another step exists, it becomes Pending with a fresh due timestamp and its approver is notified. When all steps auto-approve, expect Approved and one Leave debit.
+6. Edit a workflow after creating a pending request. Confirm that request keeps its old workflow version, steps and due timestamps. New requests use the new version.
+7. Confirm the owner, a named step approver and an active delegate can open request details. An unrelated user should get `403`; a non-approver should get `403` from the decision route. Protected routes without a token return `401`, and non-Admins cannot edit workflows (`403`).
+8. Sign in as a Manager or HR with a reporting Manager and submit a request. Its first approver should be their own reporting Manager. A request without an assigned reporting Manager should be blocked with a readable message.
 
 ## Environment settings
 

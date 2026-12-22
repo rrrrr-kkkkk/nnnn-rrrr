@@ -2,7 +2,7 @@
 
 This document records the supplied workflow requirements and the latest agreed rules for later implementation. Duration bands and timeout lengths will live in database workflow configuration, rather than constants buried in code.
 
-> **Current delivery scope: Milestones 1 and 2.** Authentication, Admin workflow configuration, reporting-line and leave balance management, employee request submission/tracking/withdrawal, and manager-change requests are implemented. Approval decisions, delegation, timeout execution, inbox, system-wide audit views and notifications UI remain later milestone work. Workflow snapshots preserve the selected version when a request is raised.
+> **Current delivery scope: Milestones 1, 2 and 3.** Authentication, Admin workflow configuration, reporting-line and leave balance management, request submission/tracking, approval decisions, delegation, timeout execution, approval inboxes, request timeline and notifications are implemented. Requests snapshot the workflow version at submission, so later edits apply to new requests only.
 
 ## Stack and UI structure
 
@@ -14,7 +14,7 @@ This document records the supplied workflow requirements and the latest agreed r
 - Workflow creation and editing are restricted to Admin in both the interface and the API. HR can review requests and history but cannot change routing rules.
 - Approval progress shows named approvers, decisions and timestamps to the request owner and people involved in its approval chain. Other employees cannot browse it. HR and Admin retain organisation-wide oversight access.
 
-## Proposed approval flow
+## Implemented approval flow
 
 Request duration selects the required steps. The requester's reporting manager is the first approver, including when the requester is a Manager or HR. This means a manager's leave goes to their own manager. HR and Admin steps are appended when the configured condition matches. The requester is never their own approver; an invalid or missing route blocks submission with a clear next step.
 
@@ -64,7 +64,7 @@ sequenceDiagram
 
 Each approval step stores its own timeout and start timestamp. If it expires without a human decision, that step is automatically approved, recorded as a system action, and the next step starts with a fresh timeout. A background scheduler processes overdue steps once. A user changing a workflow creates a new version. New requests snapshot the new version; already submitted requests retain their saved steps and timers. This prevents edits from silently changing work already in progress.
 
-## Proposed data model
+## Data model
 
 ```mermaid
 erDiagram
@@ -100,13 +100,17 @@ erDiagram
 
 Approval actions use a conditional update on request ID, expected status, expected current step and `revision`. Exactly one concurrent action can match; a losing action receives HTTP 409 and the client refreshes the detail. On final leave approval/cancellation, use a MongoDB transaction when the deployment supports a replica set. Otherwise use an idempotent balance-ledger entry and conditional request update so retries cannot deduct or restore twice. The audit trail is append-only from the application service.
 
-## Decisions recorded for later milestones
+## Implemented decisions
 
-1. **Timeout action (confirmed for Milestone 3):** automatically approve the current step at its deadline, record it as a system action, then start the next step's timer. Suggested defaults: manager 7 days, HR 10 days, Admin 15 days. Milestone 2 stores Admin-edited timeout values in minutes, hours or days.
+1. **Timeout action:** automatically approve the current step at its deadline, record it as a system action, then start the next step's timer. Defaults: Manager 7 days, HR 10 days, Admin 15 days. Admin-edited timeout values support minutes, hours or days.
 2. **Duration bands (confirmed):** 1–2 days = manager, 3–9 = manager + HR, 10+ = manager + HR + Admin. Admin alone can edit workflow versions.
 3. **HR/Admin requester routing:** manager and HR requests go first to their reporting manager. For an Admin requester, the organisation needs a configured alternate approver; otherwise their request should be rejected as unroutable rather than routed to themselves.
-4. **Leave duration counting:** elapsed approval timeouts use timestamps. Leave duration itself should count weekdays and holidays consistently with the configured company calendar; a holiday calendar is a later configuration item.
+4. **Leave duration counting:** elapsed approval timeouts use timestamps. Leave duration counts weekdays; a company holiday calendar is not included yet.
 
-## Screens implied by the specification
+5. **Request visibility:** request owners, approvers named in the request's workflow and active delegates can view the request and timeline. Users outside that group are denied.
 
-Login/register; role-aware dashboard; My Requests and dynamic request form; request detail with stepper and audit history; approval inbox; delegation; admin Workflow Builder, Users and Manager Requests; HR/Admin All Requests and Audit Explorer; notifications and reusable loading/empty/error states. Tables turn into request cards on mobile. Dark mode reads the same semantic SCSS tokens.
+6. **Deadline execution:** the server scheduler checks every five seconds. It processes only still-pending current steps and advances through the saved request snapshot; a conditional database update prevents a simultaneous manual action from being applied twice.
+
+## Screens implemented
+
+Login/register; role-aware dashboard; My Requests and dynamic request form; request detail with stepper and audit history; approval inbox; Manager delegation; Admin Workflow Builder, Users and Manager Requests; notifications and reusable loading/empty/error states. Organization-wide request browsing and a separate Audit Explorer are not part of this milestone. Tables adapt for mobile. Dark mode uses the same semantic SCSS tokens.

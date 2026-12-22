@@ -12,8 +12,8 @@ import './organisms.scss';
 const linksByRole = {
   EMPLOYEE: [['Dashboard', '/dashboard', '⌂'], ['My Requests', '/requests', '▤'], ['New Request', '/requests/new', '+'], ['My Manager', '/my-manager', '⇄']],
   MANAGER: [['Dashboard', '/dashboard', '⌂'], ['Approval Inbox', '/inbox', '▣'], ['My Requests', '/requests', '▤'], ['New Request', '/requests/new', '+'], ['Delegations', '/delegations', '⇄']],
-  HR: [['Dashboard', '/dashboard', '⌂'], ['Approval Inbox', '/inbox', '▣'], ['My Requests', '/requests', '▤'], ['New Request', '/requests/new', '+'], ['Delegations', '/delegations', '⇄'], ['All Requests', '/all-requests', '▤'], ['Audit', '/audit', '◷']],
-  ADMIN: [['Dashboard', '/dashboard', '⌂'], ['Workflows', '/workflows', '⑂'], ['Users', '/users', '♙'], ['Manager Requests', '/manager-requests', '⇄'], ['All Requests', '/all-requests', '▤'], ['Audit', '/audit', '◷']],
+  HR: [['Dashboard', '/dashboard', '⌂'], ['Approval Inbox', '/inbox', '▣'], ['My Requests', '/requests', '▤'], ['New Request', '/requests/new', '+'], ['All Requests', '/all-requests', '▤'], ['Audit', '/audit', '◷']],
+  ADMIN: [['Dashboard', '/dashboard', '⌂'], ['Approval Inbox', '/inbox', '▣'], ['Workflows', '/workflows', '⑂'], ['Users', '/users', '♙'], ['Manager Requests', '/manager-requests', '⇄'], ['All Requests', '/all-requests', '▤'], ['Audit', '/audit', '◷']],
 } as const;
 
 export function AppShell() {

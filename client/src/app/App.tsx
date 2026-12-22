@@ -13,6 +13,8 @@ import { RegisterPage } from '../features/auth/RegisterPage';
 const DashboardPage = lazy(() => import('../features/dashboard/DashboardPage'));
 const PlaceholderPage = lazy(() => import('../features/shell/PlaceholderPage'));
 const ApprovalWorkspacePage = lazy(() => import('../features/approvalWorkspace/ApprovalWorkspacePage').then((module) => ({ default: module.ApprovalWorkspacePage })));
+const ApprovalInboxPage = lazy(() => import('../features/approvals/ApprovalInboxPage').then((module) => ({ default: module.ApprovalInboxPage })));
+const DelegationsPage = lazy(() => import('../features/approvals/DelegationsPage').then((module) => ({ default: module.DelegationsPage })));
 
 export function App() {
   const dispatch = useAppDispatch();
@@ -37,8 +39,8 @@ export function App() {
         <Route path="/requests/new" element={user && user.role !== 'ADMIN' ? <Suspense fallback={<LoadingPage />}><ApprovalWorkspacePage kind="new-request" /></Suspense> : user ? <Navigate to="/unauthorized" replace /> : <Navigate to="/login" replace />} />
         <Route path="/requests/:id" element={user ? <Suspense fallback={<LoadingPage />}><ApprovalWorkspacePage kind="requests" /></Suspense> : <Navigate to="/login" replace />} />
         <Route path="/my-manager" element={user?.role === 'EMPLOYEE' ? <Suspense fallback={<LoadingPage />}><ApprovalWorkspacePage kind="my-manager" /></Suspense> : <Navigate to="/unauthorized" replace />} />
-        <Route path="/inbox" element={user ? <RolePage allowed={['MANAGER', 'HR']} page="Approval Inbox" milestone="Milestone 3" /> : <Navigate to="/login" replace />} />
-        <Route path="/delegations" element={user ? <RolePage allowed={['MANAGER', 'HR']} page="Delegations" milestone="Milestone 3" /> : <Navigate to="/login" replace />} />
+        <Route path="/inbox" element={user && ['MANAGER', 'HR', 'ADMIN'].includes(user.role) ? <Suspense fallback={<LoadingPage />}><ApprovalInboxPage /></Suspense> : user ? <Navigate to="/unauthorized" replace /> : <Navigate to="/login" replace />} />
+        <Route path="/delegations" element={user?.role === 'MANAGER' ? <Suspense fallback={<LoadingPage />}><DelegationsPage /></Suspense> : user ? <Navigate to="/unauthorized" replace /> : <Navigate to="/login" replace />} />
         <Route path="/workflows" element={user?.role === 'ADMIN' ? <Suspense fallback={<LoadingPage />}><ApprovalWorkspacePage kind="workflows" /></Suspense> : user ? <Navigate to="/unauthorized" replace /> : <Navigate to="/login" replace />} />
         <Route path="/users" element={user?.role === 'ADMIN' ? <Suspense fallback={<LoadingPage />}><ApprovalWorkspacePage kind="users" /></Suspense> : user ? <Navigate to="/unauthorized" replace /> : <Navigate to="/login" replace />} />
         <Route path="/manager-requests" element={user?.role === 'ADMIN' ? <Suspense fallback={<LoadingPage />}><ApprovalWorkspacePage kind="manager-requests" /></Suspense> : user ? <Navigate to="/unauthorized" replace /> : <Navigate to="/login" replace />} />

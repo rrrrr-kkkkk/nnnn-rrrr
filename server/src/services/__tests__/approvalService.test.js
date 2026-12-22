@@ -1,12 +1,13 @@
 /** @jest-environment node */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-jest.mock('../../models/User.js', () => ({ User: { exists: jest.fn(), find: jest.fn(), findById: jest.fn(), countDocuments: jest.fn() } }));
+jest.mock('../../models/User.js', () => ({ User: { exists: jest.fn(), find: jest.fn(), findById: jest.fn(), countDocuments: jest.fn(), updateOne: jest.fn() } }));
 jest.mock('../../models/Workflow.js', () => ({ Workflow: { create: jest.fn(), find: jest.fn(), findById: jest.fn(), findOne: jest.fn(), findOneAndUpdate: jest.fn() } }));
 jest.mock('../../models/Request.js', () => ({ Request: { create: jest.fn(), find: jest.fn(), findOne: jest.fn(), findById: jest.fn(), findOneAndUpdate: jest.fn(), countDocuments: jest.fn() } }));
 jest.mock('../../models/ManagerChangeRequest.js', () => ({ ManagerChangeRequest: { create: jest.fn(), exists: jest.fn(), find: jest.fn(), countDocuments: jest.fn(), findById: jest.fn() } }));
 jest.mock('../../models/AuditEvent.js', () => ({ AuditEvent: { create: jest.fn() } }));
 jest.mock('../../models/Notification.js', () => ({ Notification: { create: jest.fn(), insertMany: jest.fn(), find: jest.fn(), countDocuments: jest.fn(), findOneAndUpdate: jest.fn() } }));
+jest.mock('../../models/Delegation.js', () => ({ Delegation: { find: jest.fn(), findOne: jest.fn(), findOneAndUpdate: jest.fn(), exists: jest.fn(), create: jest.fn(), countDocuments: jest.fn() } }));
 jest.mock('../authService.js', () => ({ mapUser: jest.fn((user) => ({ id: String(user._id), name: user.name, email: user.email, role: user.role, managerId: user.managerId, leaveBalance: user.leaveBalance })) }));
 
 import { User } from '../../models/User.js';
@@ -15,15 +16,16 @@ import { Request } from '../../models/Request.js';
 import { ManagerChangeRequest } from '../../models/ManagerChangeRequest.js';
 import { AuditEvent } from '../../models/AuditEvent.js';
 import { Notification } from '../../models/Notification.js';
+import { Delegation } from '../../models/Delegation.js';
 import * as service from '../approvalService.js';
 
 const user = { _id: '111111111111111111111111', id: '111111111111111111111111', name: 'Employee One', email: 'e@example.test', role: 'EMPLOYEE', managerId: '222222222222222222222222', leaveBalance: 20 };
 const manager = { _id: '222222222222222222222222', id: '222222222222222222222222', name: 'Manager One', role: 'MANAGER', managerId: null };
 const admin = { ...user, _id: '333333333333333333333333', id: '333333333333333333333333', role: 'ADMIN' };
 const workflow = { _id: 'w1', type: 'LEAVE', version: 2, steps: [{ approver: 'MANAGER', timeout: 7, timeoutUnit: 'DAYS', condition: { field: 'ALWAYS', operator: 'GT', value: 0 } }], save: jest.fn(), updatedAt: new Date() };
-const query = (value) => ({ populate: jest.fn().mockReturnThis(), sort: jest.fn().mockReturnThis(), skip: jest.fn().mockReturnThis(), limit: jest.fn().mockResolvedValue(value), then: (resolve, reject) => Promise.resolve(value).then(resolve, reject) });
+const query = (value) => ({ populate: jest.fn().mockReturnThis(), select: jest.fn().mockReturnThis(), sort: jest.fn().mockReturnThis(), skip: jest.fn().mockReturnThis(), limit: jest.fn().mockResolvedValue(value), then: (resolve, reject) => Promise.resolve(value).then(resolve, reject) });
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => { jest.clearAllMocks(); Delegation.exists.mockResolvedValue(false); Delegation.find.mockReturnValue(query([])); });
 
 describe('Milestone 2 workflow rules', () => {
   it('lists and reads workflow details', async () => {
@@ -89,6 +91,7 @@ describe('Milestone 2 users and requests', () => {
   });
 
   it('creates each request kind and validates dates, balance and overlap', async () => {
+    User.findById.mockResolvedValue(manager);
     Workflow.findOne.mockResolvedValue(workflow);
     Request.findOne.mockResolvedValue(null);
     Request.create.mockImplementation(async (body) => ({ ...body, _id: 'r1', createdAt: new Date() }));
@@ -108,6 +111,8 @@ describe('Milestone 2 users and requests', () => {
     Request.findById.mockReturnValue({ populate: jest.fn().mockResolvedValue({ _id: 'r1', ownerId: { _id: '444444444444444444444444' }, workflowSnapshot: [], status: 'PENDING' }) });
     await expect(service.getRequest(user, 'r1')).rejects.toMatchObject({ status: 403 });
     Request.findById.mockReturnValue({ populate: jest.fn().mockResolvedValue({ _id: 'r1', ownerId: { _id: manager._id }, workflowSnapshot: [{ approverId: manager._id, approver: 'MANAGER' }], status: 'PENDING' }) });
+    User.findById.mockResolvedValue(manager);
+    AuditEvent.find = jest.fn(() => query([]));
     expect((await service.getRequest(manager, 'r1')).id).toBe('r1');
     Request.findOneAndUpdate.mockResolvedValue({ _id: 'r1', ownerId: user._id, status: 'WITHDRAWN' });
     expect((await service.withdrawRequest(user, 'r1')).status).toBe('WITHDRAWN');
@@ -173,5 +178,39 @@ describe('Milestone 2 notifications', () => {
     expect(Notification.findOneAndUpdate.mock.calls[0][0]).toEqual({ _id: 'n1', recipientId: user._id });
     Notification.findOneAndUpdate.mockResolvedValue(null);
     await expect(service.markNotificationRead(user, 'other')).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('Milestone 3 approvals and deadlines', () => {
+  const pending = () => ({
+    _id: 'r3', ownerId: user._id, type: 'LEAVE', status: 'PENDING', title: 'Family leave', reason: 'Travel', days: 2, revision: 0, currentStep: 0,
+    workflowSnapshot: [{ approver: 'MANAGER', approverId: manager._id, timeout: 7, timeoutUnit: 'DAYS', status: 'PENDING', startedAt: new Date(), dueAt: new Date(Date.now() + 86400000), comment: '' }],
+    toObject() { return { ...this, workflowSnapshot: this.workflowSnapshot }; },
+  });
+
+  it('approves only the assigned current step and debits leave once', async () => {
+    const request = pending();
+    Request.findById.mockResolvedValue(request);
+    Request.findOneAndUpdate.mockImplementation(async (_filter, update) => ({ ...request, ...update.$set, revision: 1 }));
+    User.findById.mockResolvedValue(manager);
+    User.updateOne.mockResolvedValue({ modifiedCount: 1 });
+    Notification.create.mockResolvedValue({}); Notification.insertMany.mockResolvedValue([]); AuditEvent.create.mockResolvedValue({});
+    const result = await service.decideRequest(manager, 'r3', { action: 'APPROVE' });
+    expect(result.status).toBe('APPROVED');
+    expect(User.updateOne).toHaveBeenCalledWith(expect.objectContaining({ leaveBalance: { $gte: 2 }, leaveDebitedRequests: { $ne: 'r3' } }), expect.objectContaining({ $inc: { leaveBalance: -2 } }));
+    expect(AuditEvent.create).toHaveBeenCalledWith(expect.objectContaining({ event: 'REQUEST_STEP_APPROVED', actorId: manager._id, stepIndex: 0 }));
+  });
+
+  it('requires a comment for rejection and auto-approves an overdue step as System', async () => {
+    const request = pending();
+    request.workflowSnapshot[0].dueAt = new Date(Date.now() - 1000);
+    Request.findById.mockResolvedValue(request);
+    await expect(service.decideRequest(manager, 'r3', { action: 'REJECT' })).rejects.toMatchObject({ status: 400 });
+    Request.find.mockReturnValue(query([request]));
+    Request.findOneAndUpdate.mockImplementation(async (_filter, update) => ({ ...request, ...update.$set, revision: 1 }));
+    User.updateOne.mockResolvedValue({ modifiedCount: 1 });
+    Notification.create.mockResolvedValue({}); Notification.insertMany.mockResolvedValue([]); AuditEvent.create.mockResolvedValue({});
+    expect(await service.processOverdueApprovals(new Date())).toEqual({ processed: 1 });
+    expect(AuditEvent.create).toHaveBeenCalledWith(expect.objectContaining({ event: 'REQUEST_STEP_AUTO_APPROVED', actorId: null, actorType: 'SYSTEM' }));
   });
 });

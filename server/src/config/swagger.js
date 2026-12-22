@@ -1,6 +1,6 @@
 export const swaggerDocument = {
   openapi: '3.0.3',
-  info: { title: 'ApproveIt API', version: '2.0.0', description: 'Milestones 1 and 2: authentication, Admin workflow configuration, user management, requests and manager changes.' },
+  info: { title: 'ApproveIt API', version: '3.0.0', description: 'Milestones 1 to 3: authentication, workflow configuration, request approval, delegation, audit history and notifications.' },
   servers: [{ url: '/api/v1' }],
   paths: {
     '/health': { get: { summary: 'API health', responses: { 200: { description: 'Server and database state' } } } },
@@ -25,6 +25,14 @@ export const swaggerDocument = {
     },
     '/requests/{id}': { get: { summary: 'Read an owned or involved request', security: [{ bearerAuth: [] }], parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Request detail' }, 403: { description: 'Not involved in the request' } } } },
     '/requests/{id}/withdraw': { post: { summary: 'Withdraw own pending request', security: [{ bearerAuth: [] }], parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Withdrawn request' }, 409: { description: 'Request is not pending or not owned by caller' } } } },
+    '/approvals/inbox': { get: { summary: 'List current approvals for the signed-in Manager, HR or Admin', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Paginated requests waiting on the caller' }, 403: { description: 'Approver role required' } } } },
+    '/approvals/{id}/decision': { post: { summary: 'Approve, reject or send back the current request step', security: [{ bearerAuth: [] }], parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['action'], properties: { action: { type: 'string', enum: ['APPROVE', 'REJECT', 'SEND_BACK'] }, comment: { type: 'string', maxLength: 1000 } } } } } }, responses: { 200: { description: 'Approval step saved and next step activated if required' }, 403: { description: 'Caller is not assigned to the current step' }, 409: { description: 'Step already handled or deadline processed' } } } },
+    '/approvals/{id}/resubmit': { post: { summary: 'Edit title/reason and resubmit a sent-back request', security: [{ bearerAuth: [] }], parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Request returned to its first approval step' }, 409: { description: 'Request cannot be resubmitted' } } } },
+    '/delegations': {
+      get: { summary: 'List delegations for the current Manager', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Delegation records' } } },
+      post: { summary: 'Delegate approval coverage to another Manager', security: [{ bearerAuth: [] }], responses: { 201: { description: 'Delegation created and delegate notified' }, 400: { description: 'Invalid Manager or date range' }, 409: { description: 'Overlapping or circular delegation' } } },
+    },
+    '/delegations/{id}/revoke': { post: { summary: 'Revoke a delegation created by the signed-in Manager', security: [{ bearerAuth: [] }], parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Delegation revoked' }, 409: { description: 'Delegation is not active or not owned by caller' } } } },
     '/manager-change-requests': {
       get: { summary: 'List own manager requests or all requests as Admin', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Manager-change requests' } } },
       post: { summary: 'Ask Admin to change reporting manager (Employee)', security: [{ bearerAuth: [] }], responses: { 201: { description: 'Manager-change request created' }, 409: { description: 'One pending request already exists' } } },
