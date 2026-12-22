@@ -1,0 +1,6 @@
+* { box-sizing: border-box; }
+html { min-width: 320px; background: var(--bg-base); }
+body { margin: 0; min-width: 320px; min-height: 100vh; background: var(--bg-base); color: var(--text-primary); font-size: 14px; line-height: 1.45; }
+button, input { font-family: inherit; }
+a, button, input { -webkit-tap-highlight-color: transparent; }
+::selection { color: var(--primary-ink); background: var(--primary-200); }

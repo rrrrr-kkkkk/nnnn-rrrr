@@ -1,0 +1,10 @@
+require('@testing-library/jest-dom');
+const { TextDecoder, TextEncoder } = require('node:util');
+global.TextDecoder = TextDecoder;
+global.TextEncoder = TextEncoder;
+const fetchImplementation = require('node-fetch');
+const { Headers, Request, Response } = fetchImplementation;
+global.fetch = fetchImplementation;
+global.Headers = Headers;
+global.Request = Request;
+global.Response = Response;

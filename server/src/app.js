@@ -1,0 +1,33 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import swaggerUi from 'swagger-ui-express';
+import mongoose from 'mongoose';
+import { env } from './config/env.js';
+import { swaggerDocument } from './config/swagger.js';
+import authRoutes from './routes/authRoutes.js';
+import adminRoutes from './routes/adminRoutes.js';
+import { AppError } from './utils/AppError.js';
+
+export const app = express();
+app.disable('x-powered-by');
+app.use(helmet());
+app.use(cors({ origin: env.clientOrigin }));
+app.use(express.json({ limit: '32kb' }));
+app.use(rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false }));
+const health = (_req, res) => res.status(200).json({ server: 'UP', database: mongoose.connection.readyState === 1 ? 'UP' : 'DOWN' });
+app.get('/health', health);
+app.get('/api/v1/health', health);
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
+app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/admin', adminRoutes);
+app.use((_req, _res, next) => next(new AppError(404, 'This endpoint was not found.')));
+app.use((error, _req, res, _next) => {
+  const status = Number(error.status) || (error.code === 11000 ? 409 : error.name === 'ValidationError' ? 400 : 500);
+  if (error.code === 11000) error.message = 'An account with this email already exists.';
+  if (error.name === 'ValidationError') error.message = 'Please correct the highlighted fields.';
+  const message = status === 500 ? 'Something went wrong. Please try again.' : error.message;
+  if (status >= 500) console.error(error);
+  res.status(status).json({ message, ...(error.fields ? { fields: error.fields } : {}) });
+});

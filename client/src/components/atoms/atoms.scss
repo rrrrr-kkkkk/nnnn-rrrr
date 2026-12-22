@@ -1,0 +1,27 @@
+@use '../../styles/mixins' as *;
+
+.button { @include focus-ring; min-height: 44px; border: 1px solid transparent; border-radius: 10px; padding: 0 17px; font: inherit; font-weight: 650; cursor: pointer; transition: background .14s, transform .14s, box-shadow .14s; }
+.button:hover:not(:disabled) { transform: translateY(-1px); }
+.button:disabled { opacity: .56; cursor: not-allowed; }
+.button--primary { background: var(--primary); color: var(--primary-ink); box-shadow: 0 2px 5px #5d6fe022; }
+.button--primary:hover:not(:disabled) { background: var(--primary-strong); }
+.button--quiet { background: transparent; color: var(--text-secondary); }
+.button--quiet:hover:not(:disabled) { background: var(--bg-sunken); }
+.button--outline { background: var(--bg-surface); border-color: var(--border-strong); color: var(--text-primary); }
+.button--danger { background: var(--danger-soft); color: var(--danger-ink); }
+.field { display: grid; gap: 7px; width: 100%; }
+.field__control { display: block; position: relative; width: 100%; }
+.field__prefix { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); z-index: 1; display: grid; place-items: center; width: 15px; height: 15px; color: #747e9a; }
+.field__prefix svg { display: block; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.field__control--icon .field__input { padding-left: 36px; }
+.field__label { color: var(--text-primary); font-size: .83rem; font-weight: 650; }
+.field__label span { color: var(--danger-ink); }
+.field__input { @include focus-ring; width: 100%; height: 46px; box-sizing: border-box; padding: 0 13px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--bg-surface); color: var(--text-primary); font: inherit; }
+.field__input:focus { border-color: var(--primary-strong); }
+.field__input--error { border-color: var(--danger-ink); }
+.field__error { color: var(--danger-ink); font-size: .78rem; }
+.field__hint { color: var(--text-secondary); font-size: .77rem; }
+.brand { display: inline-flex; align-items: center; gap: 9px; color: #1e2340; font-weight: 700; font-size: 1.13rem; letter-spacing: -.035em; }
+.brand__mark { flex: 0 0 31px; width: 31px; height: 31px; display: block; }
+.brand--compact .brand__mark { width: 31px; height: 31px; }
+.brand__name { line-height: 1; }
