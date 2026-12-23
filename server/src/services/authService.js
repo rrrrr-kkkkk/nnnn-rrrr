@@ -21,6 +21,12 @@ export async function register({ name, email, password }) {
   return { token: issueToken(user), user: publicUser(user) };
 }
 
+export async function checkEmail(email) {
+  const normalizedEmail = String(email ?? '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return { available: false, message: 'Enter a valid email address.' };
+  return { available: !(await User.exists({ email: normalizedEmail })) };
+}
+
 export async function login({ email, password }) {
   const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+passwordHash').populate('managerId', 'name');
   if (!user || !user.active || !(await bcrypt.compare(password, user.passwordHash))) throw new AppError(401, 'Invalid email or password. Check the details and try again.');

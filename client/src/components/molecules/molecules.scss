@@ -7,3 +7,19 @@
 .toast button { margin-left: auto; border: 0; background: transparent; color: var(--text-secondary); font-size: 1.2rem; cursor: pointer; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+.filter-bar { display:flex; align-items:end; flex-wrap:wrap; gap:12px; margin:16px 0; }
+.filter-bar label { display:grid; gap:6px; min-width:145px; color:var(--ink-600,#526078); font-size:.82rem; font-weight:600; }
+.filter-bar input,.filter-bar select { min-height:44px; border:1px solid var(--line,#dce2ec); border-radius:10px; padding:0 12px; color:var(--ink,#172033); background:var(--surface,#fff); font:inherit; }
+.filter-bar__search { flex:1 1 220px; }
+.ui-skeleton { display:grid; gap:12px; padding:16px 0; }
+.ui-skeleton__label { height:auto !important; background:none !important; animation:none !important; color:var(--ink-600,#526078); font-size:.8rem; }
+.ui-skeleton span { display:block; height:52px; border-radius:10px; background:linear-gradient(100deg,#eef1f7 25%,#f8f9fc 40%,#eef1f7 60%); background-size:200% 100%; animation:ui-skeleton-shimmer 1.4s ease infinite; }
+@keyframes ui-skeleton-shimmer { to { background-position-x:-200%; } }
+.ui-empty,.ui-error { display:grid; justify-items:center; text-align:center; padding:32px 16px; color:var(--ink-600,#526078); }
+.ui-empty h3,.ui-empty p,.ui-error p { margin:6px 0; }
+.ui-empty>span { font-size:30px; color:#7c83e8; }
+.ui-error { border:1px solid #f2c5c5; border-radius:12px; background:#fff8f7; color:#8b3434; }
+.ui-error button,.shared-pagination button { min-height:44px; border:1px solid #cfd6e3; border-radius:9px; padding:0 14px; background:#fff; color:inherit; font:inherit; cursor:pointer; }
+.shared-pagination { display:flex; align-items:center; justify-content:center; gap:16px; margin:18px 0 4px; }
+.shared-pagination button:disabled { opacity:.45; cursor:not-allowed; }
+@media (max-width:600px) { .filter-bar { align-items:stretch; flex-direction:column; } .filter-bar label { width:100%; } .shared-pagination { justify-content:space-between; } }

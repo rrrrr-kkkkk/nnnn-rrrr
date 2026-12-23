@@ -18,7 +18,7 @@ export function LoginPage() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const location = useLocation();
-  const emailError = touched.email && email && !/^\S+@\S+\.\S+$/.test(email) ? 'Enter a valid email address.' : '';
+  const emailError = touched.email && !/^\S+@\S+\.\S+$/.test(email) ? (email ? 'Enter a valid email address.' : 'Enter your email address.') : '';
   const passwordError = touched.password && !password ? 'Enter your password.' : '';
   const valid = /^\S+@\S+\.\S+$/.test(email) && password.length > 0;
 

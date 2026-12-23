@@ -70,7 +70,7 @@ describe('authentication pages', () => {
 
   it('submits a valid registration and signs in the new Employee', async () => {
     const user = userEvent.setup();
-    jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ token: 'new-employee-token', user: { id: 'register-1', name: 'New Employee', email: 'new@example.test', role: 'EMPLOYEE', managerId: null, leaveBalance: 0 } }), { status: 201, headers: { 'content-type': 'application/json' } }));
+    jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({ available: true }), { status: 200, headers: { 'content-type': 'application/json' } })).mockResolvedValueOnce(new Response(JSON.stringify({ token: 'new-employee-token', user: { id: 'register-1', name: 'New Employee', email: 'new@example.test', role: 'EMPLOYEE', managerId: null, leaveBalance: 0 } }), { status: 201, headers: { 'content-type': 'application/json' } }));
     renderAuth('/register');
     await user.type(screen.getByPlaceholderText('Alex Smith'), 'New Employee');
     await user.type(screen.getByPlaceholderText('alex.smith@approveit.test'), 'new@example.test');

@@ -54,6 +54,14 @@ describe('Milestone 2 workflow rules', () => {
 });
 
 describe('Milestone 2 users and requests', () => {
+  it('combines owner request search, status and type filters before pagination', async () => {
+    Request.find.mockReturnValue(query([{ _id: 'r1', ownerId: user._id, title: 'Family leave', reason: 'Travel', type: 'LEAVE', status: 'PENDING' }]));
+    Request.countDocuments.mockResolvedValue(1);
+    const result = await service.listRequests(user, { page: 1, size: 8, search: 'leave', status: 'PENDING', type: 'LEAVE' });
+    expect(result.items).toHaveLength(1);
+    expect(Request.find.mock.calls[0][0]).toMatchObject({ ownerId: user._id, status: 'PENDING', type: 'LEAVE', $or: [{ title: /leave/i }, { reason: /leave/i }] });
+  });
+
   it('paginates and filters users, limiting Employee picker results to Managers', async () => {
     User.find.mockReturnValue(query([manager])); User.countDocuments.mockResolvedValue(1);
     const page = await service.listUsers(user, { page: 1, size: 8, search: 'm', role: 'HR' });
@@ -300,6 +308,12 @@ describe('Milestone 4 dashboard and oversight', () => {
     Delegation.find.mockReturnValue(query([item])); Delegation.countDocuments.mockResolvedValue(1);
     expect((await service.listDelegations(manager, { status: 'ACTIVE' })).items[0].delegateName).toBe('Manager Two');
     expect(Delegation.find.mock.calls[0][0]).toMatchObject({ revokedAt: null });
+    User.find.mockReturnValue(query([{ _id: '444444444444444444444444' }]));
+    Delegation.find.mockReturnValue(query([item])); Delegation.countDocuments.mockResolvedValue(1);
+    await service.listDelegations(manager, { status: 'ENDED', search: 'Manager Two' });
+    expect(Delegation.find.mock.calls.at(-1)[0]).toMatchObject({ revokedAt: null, endAt: expect.objectContaining({ $lt: expect.any(Date) }), $or: expect.any(Array) });
+    await service.listDelegations(manager, { status: 'REVOKED' });
+    expect(Delegation.find.mock.calls.at(-1)[0]).toMatchObject({ revokedAt: { $ne: null } });
     await expect(service.listDelegations(user, {})).rejects.toMatchObject({ status: 403 });
     Delegation.findOneAndUpdate.mockReturnValue({ populate: jest.fn().mockResolvedValue(item) }); Notification.create.mockResolvedValue({}); AuditEvent.create.mockResolvedValue({});
     expect((await service.revokeDelegation(manager, 'd2')).revokedAt).toBeNull();

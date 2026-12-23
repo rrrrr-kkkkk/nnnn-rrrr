@@ -8,7 +8,7 @@ import { env } from '../config/env.js';
 import { User } from '../models/User.js';
 import * as authService from '../services/authService.js';
 
-jest.mock('../services/authService.js', () => ({ register: jest.fn(), login: jest.fn(), mapUser: jest.fn() }));
+jest.mock('../services/authService.js', () => ({ register: jest.fn(), login: jest.fn(), checkEmail: jest.fn(), mapUser: jest.fn() }));
 
 const employee = { id: 'employee-1', name: 'Alex Smith', email: 'alex@example.test', role: 'EMPLOYEE', managerId: null, leaveBalance: 0, active: true };
 const admin = { ...employee, id: 'admin-1', role: 'ADMIN' };
@@ -38,6 +38,14 @@ describe('Milestone 1 HTTP surface', () => {
     authService.login.mockResolvedValue({ token: 'token', user: employee });
     await request(app).post('/api/v1/auth/register').send({ name: 'Alex Smith', email: 'alex@example.test', password: 'Pass123!' }).expect(201, { token: 'token', user: employee });
     await request(app).post('/api/v1/auth/login').send({ email: 'alex@example.test', password: 'Pass123!' }).expect(200, { token: 'token', user: employee });
+  });
+
+  it('validates and checks public email availability', async () => {
+    await request(app).get('/api/v1/auth/email-availability?email=bad').expect(400);
+    expect(authService.checkEmail).not.toHaveBeenCalled();
+    authService.checkEmail.mockResolvedValue({ available: true });
+    await request(app).get('/api/v1/auth/email-availability?email=alex%40example.test').expect(200, { available: true });
+    expect(authService.checkEmail).toHaveBeenCalledWith('alex@example.test');
   });
 
   it('protects the current-user and logout endpoints and returns 401 without a token', async () => {
@@ -81,7 +89,7 @@ describe('Milestone 1 HTTP surface', () => {
 
   it('normalizes duplicate key, model validation and unexpected server errors', async () => {
     authService.register.mockRejectedValueOnce({ code: 11000, message: 'duplicate key' });
-    await request(app).post('/api/v1/auth/register').send({ name: 'Alex Smith', email: 'alex@example.test', password: 'Pass123!' }).expect(409, { message: 'An account with this email already exists.' });
+    await request(app).post('/api/v1/auth/register').send({ name: 'Alex Smith', email: 'alex@example.test', password: 'Pass123!' }).expect(409, { message: 'An account with this email already exists.', fields: { email: 'This email is already registered.' } });
 
     const modelError = new mongoose.Error.ValidationError();
     authService.login.mockRejectedValueOnce(modelError);

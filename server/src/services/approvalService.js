@@ -155,6 +155,7 @@ export async function listRequests(user, query) {
   const { page, size, sort } = pagination(query); const filter = { ownerId: user._id };
   if (query.status) filter.status = query.status;
   if (query.type) filter.type = query.type;
+  if (query.search) { const search = String(query.search).trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); filter.$or = [{ title: new RegExp(search, 'i') }, { reason: new RegExp(search, 'i') }]; }
   const [items, total] = await Promise.all([Request.find(filter).sort(sort).skip((page - 1) * size).limit(size), Request.countDocuments(filter)]);
   return pageResult(items.map(publicRequest), total, { page, size });
 }
@@ -394,8 +395,10 @@ const mapDelegation = (item) => ({ id: id(item._id), delegatorId: id(item.delega
 export async function listDelegations(user, query = {}) {
   if (user.role !== 'MANAGER') throw new AppError(403, 'Only Managers can view approval delegations.');
   const filter = { $or: [{ delegatorId: user._id }, { delegateId: user._id }] };
-  if (query.status === 'ACTIVE') filter.revokedAt = null;
+  if (query.status === 'ACTIVE') { filter.revokedAt = null; filter.endAt = { $gte: new Date() }; }
   if (query.status === 'REVOKED') filter.revokedAt = { $ne: null };
+  if (query.status === 'ENDED') { filter.revokedAt = null; filter.endAt = { $lt: new Date() }; }
+  if (query.search) { const needle = String(query.search).trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); const people = await User.find({ name: new RegExp(needle, 'i') }).select('_id'); filter.$or = [{ delegatorId: user._id, delegateId: { $in: people.map((person) => person._id) } }, { delegateId: user._id, delegatorId: { $in: people.map((person) => person._id) } }]; }
   const { page, size, sort } = pagination(query);
   const [items, total] = await Promise.all([Delegation.find(filter).populate('delegatorId delegateId', 'name email role').sort(sort).skip((page - 1) * size).limit(size), Delegation.countDocuments(filter)]);
   return pageResult(items.map(mapDelegation), total, { page, size });
@@ -421,8 +424,10 @@ export async function listApprovalInbox(user, query = {}) {
     const recipients = await activeRecipients(step);
     if (recipients.includes(String(user._id)) && String(request.ownerId?._id ?? request.ownerId) !== String(user._id)) candidates.push(publicRequest(request));
   }
+  const needle = String(query.search || '').trim().toLowerCase();
+  const filtered = candidates.filter((request) => (!query.type || request.type === query.type) && (!needle || [request.title, request.reason, request.ownerName, request.type].some((value) => String(value || '').toLowerCase().includes(needle))));
   const start = (page - 1) * size;
-  return pageResult(candidates.slice(start, start + size), candidates.length, { page, size });
+  return pageResult(filtered.slice(start, start + size), filtered.length, { page, size });
 }
 
 const validDateFilter = (value, field) => {
@@ -460,6 +465,11 @@ export async function listAllRequests(user, query = {}) {
   if (!['HR', 'ADMIN'].includes(user.role)) throw new AppError(403, 'Only HR and Admin can browse organisation requests.');
   const { page, size, sort } = pagination(query);
   const filter = oversightFilter(query);
+  if (query.search) {
+    const search = String(query.search).trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const matchingOwners = await User.find({ $or: [{ name: new RegExp(search, 'i') }, { email: new RegExp(search, 'i') }] }).select('_id');
+    filter.$or = [{ title: new RegExp(search, 'i') }, { reason: new RegExp(search, 'i') }, { ownerId: { $in: matchingOwners.map((person) => person._id) } }];
+  }
   const [items, total] = await Promise.all([
     Request.find(filter).populate('ownerId', 'name email role').sort(sort).skip((page - 1) * size).limit(size),
     Request.countDocuments(filter),

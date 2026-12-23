@@ -9,6 +9,7 @@
     "dev:server": "npm --prefix server run dev",
     "build": "npm --prefix client run build",
     "start": "npm --prefix server start",
+    "seed:demo": "node server/src/scripts/seedDemo.js",
     "test": "jest --runInBand",
     "test:coverage": "jest --runInBand --coverage"
   },

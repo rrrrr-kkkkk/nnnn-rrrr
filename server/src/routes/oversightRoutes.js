@@ -9,6 +9,7 @@ const router = Router();
 router.use(requireAuth);
 router.get('/dashboard', asyncHandler(controller.dashboard));
 router.get('/requests', requireRole('HR', 'ADMIN'), [
+  query('search').optional().isString().isLength({ max: 100 }),
   query('type').optional().isIn(['LEAVE', 'WFH', 'EXPENSE']),
   query('status').optional().isIn(['PENDING', 'APPROVED', 'REJECTED', 'SENT_BACK', 'WITHDRAWN']),
   query('employeeId').optional().isMongoId(),

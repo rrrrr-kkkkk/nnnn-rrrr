@@ -1,8 +1,8 @@
 # ApproveIt: workflow and data design
 
-This document records the supplied workflow requirements and the latest agreed rules for later implementation. Duration bands and timeout lengths will live in database workflow configuration, rather than constants buried in code.
+This document records the supplied workflow requirements and the implemented rules. Duration bands and timeout lengths live in database workflow configuration, rather than constants buried in code.
 
-> **Current delivery scope: Milestones 1–4.** Authentication, Admin workflow configuration, reporting-line and leave balance management, request submission/tracking, approval decisions, delegation, timeout execution, approval inboxes, request timeline, role-specific dashboards, HR/Admin request oversight and audit explorer are implemented. Requests snapshot the workflow version at submission, so later edits apply to new requests only.
+> **Current delivery scope: Milestones 1–5.** Authentication, workflow configuration, requests and approvals, role-specific dashboards, oversight, audit explorer, shared list filtering and pagination, retryable UI states, mobile layouts and form hardening are implemented. Requests snapshot the workflow version at submission, so later edits apply to new requests only.
 
 ## Stack and UI structure
 

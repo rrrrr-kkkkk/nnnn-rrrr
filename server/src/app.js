@@ -43,7 +43,7 @@ app.use('/api/v1/oversight', oversightRoutes);
 app.use((_req, _res, next) => next(new AppError(404, 'This endpoint was not found.')));
 app.use((error, _req, res, _next) => {
   const status = Number(error.status) || (error.code === 11000 ? 409 : error.name === 'ValidationError' ? 400 : 500);
-  if (error.code === 11000) error.message = 'An account with this email already exists.';
+  if (error.code === 11000) { error.message = 'An account with this email already exists.'; error.fields = { email: 'This email is already registered.' }; }
   if (error.name === 'ValidationError') error.message = 'Please correct the highlighted fields.';
   const message = status === 500 ? 'Something went wrong. Please try again.' : error.message;
   if (status >= 500) console.error(error);

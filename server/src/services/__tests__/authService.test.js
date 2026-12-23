@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { User } from '../../models/User.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { login, mapUser, register } from '../authService.js';
+import { checkEmail, login, mapUser, register } from '../authService.js';
 
 jest.mock('../../models/User.js', () => ({ User: { exists: jest.fn(), create: jest.fn(), findOne: jest.fn() } }));
 jest.mock('bcryptjs', () => ({ hash: jest.fn(), compare: jest.fn() }));
@@ -19,6 +19,19 @@ beforeEach(() => {
 });
 
 describe('registration service', () => {
+  it('checks email availability with normalized case and whitespace', async () => {
+    User.exists.mockResolvedValue(false);
+    await expect(checkEmail('  ALEX@Example.Test ')).resolves.toEqual({ available: true });
+    expect(User.exists).toHaveBeenCalledWith({ email: 'alex@example.test' });
+    User.exists.mockResolvedValue(true);
+    await expect(checkEmail('alex@example.test')).resolves.toEqual({ available: false });
+  });
+
+  it('returns a readable invalid email availability result without querying users', async () => {
+    await expect(checkEmail('bad-email')).resolves.toMatchObject({ available: false, message: expect.any(String) });
+    expect(User.exists).not.toHaveBeenCalled();
+  });
+
   it('normalizes identity, hashes the password and always creates an unassigned Employee', async () => {
     const result = await register({ name: ' Alex Smith ', email: ' ALEX@Example.Test ', password: 'Pass123!' , role: 'ADMIN', managerId: 'manager-1' });
     expect(bcrypt.hash).toHaveBeenCalledWith('Pass123!', 12);

@@ -4,7 +4,7 @@ import { DelegationsPage } from '../DelegationsPage';
 const mockCreate = jest.fn(() => ({ unwrap: async () => ({}) }));
 const mockRevoke = jest.fn(() => ({ unwrap: async () => ({}) }));
 let mockDelegations: { items: Record<string, unknown>[]; total: number; pages: number };
-jest.mock('../../../features/shared/hooks', () => ({ useAppSelector: () => ({ id: 'm1', role: 'MANAGER' }) }));
+jest.mock('../../../features/shared/hooks', () => ({ useAppSelector: () => ({ id: 'm1', role: 'MANAGER' }), useDebounce: (value: string) => value }));
 jest.mock('../../../app/services/api', () => ({
   useCreateDelegationMutation: () => [mockCreate, { isLoading: false }],
   useRevokeDelegationMutation: () => [mockRevoke],
