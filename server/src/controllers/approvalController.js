@@ -22,3 +22,6 @@ export const resubmitRequest = async (req, res) => res.json(await service.resubm
 export const delegations = async (req, res) => res.json(await service.listDelegations(req.user, req.query));
 export const createDelegation = async (req, res) => res.status(201).json(await service.createDelegation(req.user, req.body));
 export const revokeDelegation = async (req, res) => res.json(await service.revokeDelegation(req.user, req.params.id));
+export const dashboard = async (req, res) => res.json(await service.getDashboard(req.user));
+export const allRequests = async (req, res) => res.json(await service.listAllRequests(req.user, req.query));
+export const auditEvents = async (req, res) => res.json(await service.listAuditEvents(req.user, req.query));

@@ -1,7 +1,7 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import { getToken, clearToken } from './token';
 import { logout } from '../../features/auth/sessionSlice';
-import { pushToast } from '../../features/shared/toastSlice';
+import { toast } from '../../features/shared/toastService';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api/v1';
 const API_ROOT = API_BASE.replace(/\/api\/v1\/?$/, '');
@@ -17,11 +17,11 @@ export const api = createApi({
     if (result.error) {
       const data = result.error.data as { message?: string } | undefined;
       if (result.error.status === 401) { clearToken(); apiContext.dispatch(logout()); }
-      apiContext.dispatch(pushToast({ kind: 'error', message: data?.message ?? 'Something went wrong. Please try again.' }));
+      toast.error(apiContext.dispatch, data?.message ?? 'Something went wrong. Please try again.');
     }
     return result;
   },
-  tagTypes: ['Session', 'Users', 'Requests', 'Workflows', 'ManagerChanges', 'Notifications', 'Delegations'],
+  tagTypes: ['Session', 'Users', 'Requests', 'Workflows', 'ManagerChanges', 'Notifications', 'Delegations', 'Oversight'],
   endpoints: (build) => ({
     me: build.query<User, void>({ query: () => '/auth/me', providesTags: ['Session'] }),
     login: build.mutation<{ token: string; user: User }, { email: string; password: string }>({ query: (body) => ({ url: '/auth/login', method: 'POST', body }) }),
@@ -48,6 +48,9 @@ export const api = createApi({
     delegations: build.query<Page<DelegationItem>, { page?: number; size?: number; status?: string; sort?: string }>({ query: (params) => ({ url: '/delegations', params }), providesTags: ['Delegations'] }),
     createDelegation: build.mutation<DelegationItem, { delegateId: string; startAt: string; endAt: string }>({ query: (body) => ({ url: '/delegations', method: 'POST', body }), invalidatesTags: ['Delegations', 'Requests', 'Notifications'] }),
     revokeDelegation: build.mutation<DelegationItem, string>({ query: (id) => ({ url: `/delegations/${id}/revoke`, method: 'POST' }), invalidatesTags: ['Delegations', 'Requests', 'Notifications'] }),
+    dashboard: build.query<DashboardData, void>({ query: () => '/oversight/dashboard', providesTags: ['Oversight', 'Requests', 'Session'] }),
+    allRequests: build.query<Page<ApprovalRequest & { ownerEmail?: string; ownerRole?: Role }>, OversightFilters>({ query: (params) => ({ url: '/oversight/requests', params }), providesTags: ['Oversight', 'Requests'] }),
+    auditEvents: build.query<Page<AuditEventItem>, AuditFilters>({ query: (params) => ({ url: '/oversight/audit', params }), providesTags: ['Oversight'] }),
   }),
 });
 
@@ -62,4 +65,8 @@ export interface ApprovalRequest { id: string; ownerId: string; ownerName?: stri
 export interface ManagerChange { id: string; employeeId: string; employeeName?: string; managerId: string; managerName?: string; reason: string; status: string; comment?: string; createdAt: string; }
 export interface NotificationItem { id: string; entityType: string; entityId: string; message: string; createdAt: string; readAt: string | null; }
 export interface DelegationItem { id: string; delegatorId: string; delegatorName?: string; delegateId: string; delegateName?: string; startAt: string; endAt: string; revokedAt: string | null; createdAt: string; }
-export const { useMeQuery, useLoginMutation, useRegisterMutation, useLogoutMutation, useHealthQuery, useUsersQuery, useUpdateUserMutation, useLeaveBalanceQuery, useWorkflowsQuery, useSaveWorkflowMutation, useRequestsQuery, useRequestQuery, useCreateRequestMutation, useWithdrawRequestMutation, useManagerChangesQuery, useCreateManagerChangeMutation, useDecideManagerChangeMutation, useNotificationsQuery, useMarkNotificationReadMutation, useApprovalInboxQuery, useDecideRequestMutation, useResubmitRequestMutation, useDelegationsQuery, useCreateDelegationMutation, useRevokeDelegationMutation } = api;
+export interface DashboardData { scope: 'PERSONAL' | 'TEAM' | 'ORGANIZATION'; totals: { total: number; byStatus: Record<string, number>; leaveBalance?: number; pendingApprovals?: number; teamMembers?: number }; recentRequests: ApprovalRequest[]; pendingApprovals: ApprovalRequest[]; }
+export interface OversightFilters { page?: number; size?: number; sort?: string; type?: string; status?: string; employeeId?: string; from?: string; to?: string; }
+export interface AuditFilters { page?: number; size?: number; employeeId?: string; from?: string; to?: string; event?: string; entityType?: string; }
+export interface AuditEventItem extends AuditEntry { entityType: string; entityId: string; actorId: string | null; entity: { id: string; label: string; ownerName?: string; ownerEmail?: string }; }
+export const { useMeQuery, useLoginMutation, useRegisterMutation, useLogoutMutation, useHealthQuery, useUsersQuery, useUpdateUserMutation, useLeaveBalanceQuery, useWorkflowsQuery, useSaveWorkflowMutation, useRequestsQuery, useRequestQuery, useCreateRequestMutation, useWithdrawRequestMutation, useManagerChangesQuery, useCreateManagerChangeMutation, useDecideManagerChangeMutation, useNotificationsQuery, useMarkNotificationReadMutation, useApprovalInboxQuery, useDecideRequestMutation, useResubmitRequestMutation, useDelegationsQuery, useCreateDelegationMutation, useRevokeDelegationMutation, useDashboardQuery, useAllRequestsQuery, useAuditEventsQuery } = api;

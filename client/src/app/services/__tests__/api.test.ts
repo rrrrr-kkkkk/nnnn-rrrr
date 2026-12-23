@@ -84,4 +84,41 @@ describe('central RTK Query API layer', () => {
     await expect(store.dispatch(api.endpoints.health.initiate(undefined, { forceRefetch: true })).unwrap()).rejects.toMatchObject({ status: 503 });
     expect(store.getState().toasts.items.at(-1)?.message).toBe('Something went wrong. Please try again.');
   });
+
+  it('uses the oversight dashboard, request filters and audit filters endpoints', async () => {
+    const fetchSpy = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ items: [], total: 0, page: 1, size: 10, pages: 0, scope: 'ORGANIZATION', totals: { total: 0, byStatus: {} }, recentRequests: [], pendingApprovals: [] }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    const store = makeStore();
+    await store.dispatch(api.endpoints.dashboard.initiate(undefined, { forceRefetch: true })).unwrap();
+    await store.dispatch(api.endpoints.allRequests.initiate({ page: 2, size: 12, type: 'LEAVE', status: 'PENDING' }, { forceRefetch: true })).unwrap();
+    await store.dispatch(api.endpoints.auditEvents.initiate({ page: 1, size: 15, entityType: 'REQUEST', event: 'REQUEST_STEP_APPROVED' }, { forceRefetch: true })).unwrap();
+    expect(fetchSpy.mock.calls.map(([input]) => (input as Request).url)).toEqual(expect.arrayContaining([
+      expect.stringContaining('/oversight/dashboard'), expect.stringContaining('/oversight/requests?page=2&size=12&type=LEAVE&status=PENDING'), expect.stringContaining('/oversight/audit?page=1&size=15&entityType=REQUEST&event=REQUEST_STEP_APPROVED'),
+    ]));
+  });
+
+  it('routes the remaining protected Milestone 2 and 3 features through RTK Query', async () => {
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ id: 'x', items: [], total: 0, page: 1, size: 10, pages: 0, unread: 0, balance: 4 }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    const store = makeStore();
+    await store.dispatch(api.endpoints.logout.initiate()).unwrap();
+    await store.dispatch(api.endpoints.users.initiate({ page: 1 })).unwrap();
+    await store.dispatch(api.endpoints.updateUser.initiate({ id: 'u1', role: 'EMPLOYEE', managerId: '', leaveBalance: 4 })).unwrap();
+    await store.dispatch(api.endpoints.leaveBalance.initiate(undefined, { forceRefetch: true })).unwrap();
+    await store.dispatch(api.endpoints.workflows.initiate(undefined, { forceRefetch: true })).unwrap();
+    await store.dispatch(api.endpoints.saveWorkflow.initiate({ type: 'LEAVE', steps: [] })).unwrap();
+    await store.dispatch(api.endpoints.requests.initiate({ page: 1, size: 10 }, { forceRefetch: true })).unwrap();
+    await store.dispatch(api.endpoints.request.initiate('r1', { forceRefetch: true })).unwrap();
+    await store.dispatch(api.endpoints.createRequest.initiate({ type: 'LEAVE' })).unwrap();
+    await store.dispatch(api.endpoints.withdrawRequest.initiate('r1')).unwrap();
+    await store.dispatch(api.endpoints.managerChanges.initiate({ page: 1 }, { forceRefetch: true })).unwrap();
+    await store.dispatch(api.endpoints.createManagerChange.initiate({ managerId: 'm1', reason: 'Move' })).unwrap();
+    await store.dispatch(api.endpoints.decideManagerChange.initiate({ id: 'mc1', decision: 'APPROVE', comment: '' })).unwrap();
+    await store.dispatch(api.endpoints.notifications.initiate({ page: 1 }, { forceRefetch: true })).unwrap();
+    await store.dispatch(api.endpoints.markNotificationRead.initiate('n1')).unwrap();
+    await store.dispatch(api.endpoints.approvalInbox.initiate({ page: 1 }, { forceRefetch: true })).unwrap();
+    await store.dispatch(api.endpoints.decideRequest.initiate({ id: 'r1', action: 'APPROVE', comment: '' })).unwrap();
+    await store.dispatch(api.endpoints.resubmitRequest.initiate({ id: 'r1', title: 'Leave', reason: 'Travel' })).unwrap();
+    await store.dispatch(api.endpoints.delegations.initiate({ page: 1 }, { forceRefetch: true })).unwrap();
+    await store.dispatch(api.endpoints.createDelegation.initiate({ delegateId: 'm2', startAt: '2026-12-24T00:00:00Z', endAt: '2026-12-25T00:00:00Z' })).unwrap();
+    await store.dispatch(api.endpoints.revokeDelegation.initiate('d1')).unwrap();
+  });
 });

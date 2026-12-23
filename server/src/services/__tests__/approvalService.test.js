@@ -5,7 +5,7 @@ jest.mock('../../models/User.js', () => ({ User: { exists: jest.fn(), find: jest
 jest.mock('../../models/Workflow.js', () => ({ Workflow: { create: jest.fn(), find: jest.fn(), findById: jest.fn(), findOne: jest.fn(), findOneAndUpdate: jest.fn() } }));
 jest.mock('../../models/Request.js', () => ({ Request: { create: jest.fn(), find: jest.fn(), findOne: jest.fn(), findById: jest.fn(), findOneAndUpdate: jest.fn(), countDocuments: jest.fn() } }));
 jest.mock('../../models/ManagerChangeRequest.js', () => ({ ManagerChangeRequest: { create: jest.fn(), exists: jest.fn(), find: jest.fn(), countDocuments: jest.fn(), findById: jest.fn() } }));
-jest.mock('../../models/AuditEvent.js', () => ({ AuditEvent: { create: jest.fn() } }));
+jest.mock('../../models/AuditEvent.js', () => ({ AuditEvent: { create: jest.fn(), find: jest.fn(), countDocuments: jest.fn() } }));
 jest.mock('../../models/Notification.js', () => ({ Notification: { create: jest.fn(), insertMany: jest.fn(), find: jest.fn(), countDocuments: jest.fn(), findOneAndUpdate: jest.fn() } }));
 jest.mock('../../models/Delegation.js', () => ({ Delegation: { find: jest.fn(), findOne: jest.fn(), findOneAndUpdate: jest.fn(), exists: jest.fn(), create: jest.fn(), countDocuments: jest.fn() } }));
 jest.mock('../authService.js', () => ({ mapUser: jest.fn((user) => ({ id: String(user._id), name: user.name, email: user.email, role: user.role, managerId: user.managerId, leaveBalance: user.leaveBalance })) }));
@@ -212,5 +212,99 @@ describe('Milestone 3 approvals and deadlines', () => {
     Notification.create.mockResolvedValue({}); Notification.insertMany.mockResolvedValue([]); AuditEvent.create.mockResolvedValue({});
     expect(await service.processOverdueApprovals(new Date())).toEqual({ processed: 1 });
     expect(AuditEvent.create).toHaveBeenCalledWith(expect.objectContaining({ event: 'REQUEST_STEP_AUTO_APPROVED', actorId: null, actorType: 'SYSTEM' }));
+  });
+
+  it('validates sent-back ownership and resubmits with a fresh approval timer', async () => {
+    const request = pending(); request.status = 'SENT_BACK'; request.revision = 4; request.title = 'Old title'; request.reason = 'Old reason';
+    Request.findById.mockResolvedValue(request);
+    await expect(service.resubmitRequest(manager, 'r3', { title: 'New title', reason: 'Updated reason' })).rejects.toMatchObject({ status: 403 });
+    await expect(service.resubmitRequest(user, 'r3', { title: 'x', reason: 'Updated reason' })).rejects.toMatchObject({ status: 400 });
+    Request.findOneAndUpdate.mockResolvedValue({ ...request, status: 'PENDING', title: 'New title', reason: 'Updated reason', revision: 5, resubmissions: 1 });
+    User.findById.mockResolvedValue(manager); Delegation.find.mockReturnValue(query([])); AuditEvent.create.mockResolvedValue({}); Notification.insertMany.mockResolvedValue([]);
+    const result = await service.resubmitRequest(user, 'r3', { title: 'New title', reason: 'Updated reason' });
+    expect(result).toMatchObject({ status: 'PENDING', title: 'New title', resubmissions: 1 });
+    expect(Request.findOneAndUpdate.mock.calls.at(-1)[0]).toMatchObject({ status: 'SENT_BACK', revision: 4, ownerId: user._id });
+  });
+});
+
+describe('Milestone 4 dashboard and oversight', () => {
+  it('returns live employee metrics and recent owned requests', async () => {
+    Request.countDocuments.mockResolvedValueOnce(3).mockResolvedValue(1);
+    Request.find.mockReturnValue(query([{ _id: 'r1', ownerId: user._id, status: 'PENDING', type: 'LEAVE' }]));
+    const result = await service.getDashboard(user);
+    expect(result.scope).toBe('PERSONAL');
+    expect(result.totals).toMatchObject({ total: 3, leaveBalance: 20, byStatus: { PENDING: 1 } });
+    expect(result.recentRequests).toHaveLength(1);
+  });
+
+  it('filters all requests by type, status, employee and date for HR/Admin only', async () => {
+    Request.find.mockReturnValue(query([{ _id: 'r1', ownerId: { _id: user._id, name: user.name, email: user.email, role: user.role }, type: 'LEAVE', status: 'PENDING' }]));
+    Request.countDocuments.mockResolvedValue(1);
+    const result = await service.listAllRequests({ ...admin, role: 'HR' }, { type: 'LEAVE', status: 'PENDING', employeeId: user._id, from: '2026-12-01', to: '2026-12-31' });
+    expect(result.items[0]).toMatchObject({ ownerName: user.name, ownerEmail: user.email, type: 'LEAVE' });
+    expect(Request.find.mock.calls.at(-1)[0]).toMatchObject({ type: 'LEAVE', status: 'PENDING', ownerId: user._id });
+    expect(Request.find.mock.calls.at(-1)[0].createdAt.$lte.toISOString()).toBe('2026-12-31T23:59:59.999Z');
+    await expect(service.listAllRequests(user, {})).rejects.toMatchObject({ status: 403 });
+    await expect(service.listAllRequests(admin, { from: '2026-12-31', to: '2026-12-01' })).rejects.toMatchObject({ status: 400 });
+    await expect(service.listAllRequests(admin, { employeeId: 'not-an-id' })).rejects.toMatchObject({ status: 400 });
+    await expect(service.listAllRequests(admin, { type: 'INVALID' })).rejects.toMatchObject({ status: 400 });
+    await expect(service.listAllRequests(admin, { status: 'INVALID' })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('returns paginated audit history with linked record and actor details', async () => {
+    AuditEvent.find.mockReturnValue(query([{ _id: 'a1', entityType: 'REQUEST', entityId: 'r1', event: 'REQUEST_SUBMITTED', comment: 'Travel', actorId: { _id: user._id, name: user.name }, actorType: 'USER', createdAt: new Date() }]));
+    AuditEvent.countDocuments.mockResolvedValue(1);
+    Request.find.mockReturnValue(query([{ _id: 'r1', title: 'Family leave', ownerId: { name: user.name, email: user.email } }]));
+    const result = await service.listAuditEvents(admin, { entityType: 'REQUEST', from: '2026-12-01', to: '2026-12-31' });
+    expect(result.items[0]).toMatchObject({ event: 'REQUEST_SUBMITTED', actorName: user.name, entity: { label: 'Family leave', ownerName: user.name } });
+    expect(result.total).toBe(1);
+    await expect(service.listAuditEvents(user, {})).rejects.toMatchObject({ status: 403 });
+    await expect(service.listAuditEvents(admin, { entityType: 'INVALID' })).rejects.toMatchObject({ status: 400 });
+    await expect(service.listAuditEvents(admin, { employeeId: 'not-an-id' })).rejects.toMatchObject({ status: 400 });
+    ManagerChangeRequest.find.mockReturnValue(query([])); Delegation.find.mockReturnValue(query([])); Request.find.mockReturnValue(query([])); AuditEvent.find.mockReturnValue(query([])); AuditEvent.countDocuments.mockResolvedValue(0);
+    const byEmployee = await service.listAuditEvents(admin, { employeeId: user._id, entityType: 'MANAGER_CHANGE' });
+    expect(byEmployee.items).toEqual([]);
+  });
+
+  it('returns live team and organisation dashboards for Manager, HR and Admin', async () => {
+    const managerRequest = { _id: 'r-team', ownerId: { _id: user._id, name: user.name }, type: 'LEAVE', status: 'PENDING', title: 'Team leave', reason: 'Travel', days: 2, revision: 0, currentStep: 0, workflowSnapshot: [{ approver: 'MANAGER', approverId: manager._id, status: 'PENDING', timeout: 7, timeoutUnit: 'DAYS', dueAt: new Date(Date.now() + 10000) }] };
+    User.find.mockReturnValue(query([{ _id: user._id }])); User.findById.mockResolvedValue(manager); Delegation.find.mockReturnValue(query([]));
+    Request.find.mockReturnValue(query([managerRequest])); Request.countDocuments.mockResolvedValue(1);
+    const managerDashboard = await service.getDashboard(manager);
+    expect(managerDashboard).toMatchObject({ scope: 'TEAM', totals: { pendingApprovals: 1, teamMembers: 1 } });
+    User.findById.mockResolvedValue(manager); Request.find.mockReturnValue(query([{ ...managerRequest, ownerId: { _id: user._id, name: user.name } }])); Request.countDocuments.mockResolvedValue(2);
+    const hrDashboard = await service.getDashboard({ ...admin, role: 'HR' });
+    expect(hrDashboard).toMatchObject({ scope: 'ORGANIZATION', totals: { total: 2, pendingApprovals: 0 } });
+    const adminDashboard = await service.getDashboard(admin);
+    expect(adminDashboard.scope).toBe('ORGANIZATION');
+    await expect(service.getDashboard({ ...user, role: 'UNKNOWN' })).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('creates safe Manager delegations, notifies the delegate, and rejects overlaps and cycles', async () => {
+    const managerTwo = { _id: '444444444444444444444444', name: 'Manager Two', role: 'MANAGER', active: true };
+    const populatedDelegation = { _id: 'd1', delegatorId: manager, delegateId: managerTwo, startAt: new Date(Date.now() + 60000), endAt: new Date(Date.now() + 120000), revokedAt: null, createdAt: new Date() };
+    User.findById.mockResolvedValue(managerTwo); Delegation.exists.mockResolvedValue(false); Delegation.find.mockReturnValue(query([])); Request.find.mockReturnValue(query([]));
+    Delegation.create.mockResolvedValue({ _id: 'd1', populate: jest.fn().mockResolvedValue(populatedDelegation) }); Notification.create.mockResolvedValue({}); AuditEvent.create.mockResolvedValue({});
+    const result = await service.createDelegation(manager, { delegateId: managerTwo._id, startAt: new Date(Date.now() + 60000), endAt: new Date(Date.now() + 120000) });
+    expect(result).toMatchObject({ id: 'd1', delegatorName: manager.name, delegateName: managerTwo.name });
+    await expect(service.createDelegation(user, { delegateId: managerTwo._id })).rejects.toMatchObject({ status: 403 });
+    await expect(service.createDelegation(manager, { delegateId: manager._id })).rejects.toMatchObject({ status: 400 });
+    Delegation.exists.mockResolvedValueOnce(true);
+    await expect(service.createDelegation(manager, { delegateId: managerTwo._id, startAt: new Date(Date.now() + 60000), endAt: new Date(Date.now() + 120000) })).rejects.toMatchObject({ status: 409 });
+    Delegation.exists.mockResolvedValue(false); Delegation.find.mockReturnValue(query([{ delegatorId: managerTwo._id, delegateId: '555555555555555555555555' }, { delegatorId: '555555555555555555555555', delegateId: manager._id }]));
+    await expect(service.createDelegation(manager, { delegateId: managerTwo._id, startAt: new Date(Date.now() + 60000), endAt: new Date(Date.now() + 120000) })).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('lists own and received delegations and revokes only a delegation the Manager created', async () => {
+    const item = { _id: 'd2', delegatorId: manager, delegateId: { _id: '444444444444444444444444', name: 'Manager Two' }, startAt: new Date(), endAt: new Date(Date.now() + 10000), revokedAt: null, createdAt: new Date() };
+    Delegation.find.mockReturnValue(query([item])); Delegation.countDocuments.mockResolvedValue(1);
+    expect((await service.listDelegations(manager, { status: 'ACTIVE' })).items[0].delegateName).toBe('Manager Two');
+    expect(Delegation.find.mock.calls[0][0]).toMatchObject({ revokedAt: null });
+    await expect(service.listDelegations(user, {})).rejects.toMatchObject({ status: 403 });
+    Delegation.findOneAndUpdate.mockReturnValue({ populate: jest.fn().mockResolvedValue(item) }); Notification.create.mockResolvedValue({}); AuditEvent.create.mockResolvedValue({});
+    expect((await service.revokeDelegation(manager, 'd2')).revokedAt).toBeNull();
+    Delegation.findOneAndUpdate.mockReturnValue({ populate: jest.fn().mockResolvedValue(null) });
+    await expect(service.revokeDelegation(manager, 'missing')).rejects.toMatchObject({ status: 409 });
+    await expect(service.revokeDelegation(user, 'd2')).rejects.toMatchObject({ status: 403 });
   });
 });

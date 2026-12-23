@@ -3,6 +3,7 @@
 .toast > span:first-child { display: grid; flex: 0 0 21px; width: 21px; height: 21px; place-items: center; border-radius: 50%; background: var(--primary-100); font-weight: 800; }
 .toast--error > span:first-child { background: var(--danger-soft); color: var(--danger-ink); }
 .toast--success > span:first-child { background: var(--success-soft); color: var(--success-ink); }
+.toast--warning > span:first-child { background: #fff2d8; color: #8a5b0c; }
 .toast button { margin-left: auto; border: 0; background: transparent; color: var(--text-secondary); font-size: 1.2rem; cursor: pointer; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }

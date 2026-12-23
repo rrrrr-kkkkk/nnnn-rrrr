@@ -164,7 +164,7 @@ export async function getRequest(user, requestId) {
   const isOwner = String(item.ownerId._id) === String(user._id);
   const isApprover = item.workflowSnapshot.some((step) => (step.approverId && String(step.approverId) === String(user._id)) || (step.approver !== 'MANAGER' && step.approver === user.role));
   const isDelegate = await Delegation.exists({ delegateId: user._id, delegatorId: { $in: item.workflowSnapshot.map((step) => step.approverId).filter(Boolean) }, startAt: { $lte: new Date() }, endAt: { $gte: new Date() }, revokedAt: null });
-  if (!isOwner && !isApprover && !isDelegate) throw new AppError(403, 'You do not have access to this request.');
+  if (!isOwner && !isApprover && !isDelegate && !['HR', 'ADMIN'].includes(user.role)) throw new AppError(403, 'You do not have access to this request.');
   const [events, currentRecipients] = await Promise.all([
     AuditEvent.find({ entityType: 'REQUEST', entityId: item._id }).populate('actorId', 'name').sort({ createdAt: 1 }),
     item.status === 'PENDING' ? activeRecipients(currentStepOf(item)) : [],
@@ -423,6 +423,127 @@ export async function listApprovalInbox(user, query = {}) {
   }
   const start = (page - 1) * size;
   return pageResult(candidates.slice(start, start + size), candidates.length, { page, size });
+}
+
+const validDateFilter = (value, field) => {
+  if (!value) return null;
+  const parsed = new Date(value);
+  if (!Number.isFinite(parsed.getTime())) throw new AppError(400, `${field} must be a valid date.`, { [field]: 'Enter a valid date.' });
+  return parsed;
+};
+const inclusiveDateRange = (from, to) => {
+  const start = validDateFilter(from, 'from'); const end = validDateFilter(to, 'to');
+  if (start && end && start > end) throw new AppError(400, 'The start date must be on or before the end date.', { to: 'Choose a date after the start date.' });
+  if (end && /^\d{4}-\d{2}-\d{2}$/.test(String(to))) end.setUTCHours(23, 59, 59, 999);
+  return start || end ? { ...(start ? { $gte: start } : {}), ...(end ? { $lte: end } : {}) } : null;
+};
+const oversightFilter = (query, employeeField = 'ownerId') => {
+  const filter = {};
+  if (query.type) {
+    if (!['LEAVE', 'WFH', 'EXPENSE'].includes(query.type)) throw new AppError(400, 'Choose a valid request type.', { type: 'Choose Leave, Work From Home or Expense.' });
+    filter.type = query.type;
+  }
+  if (query.status) {
+    if (!['PENDING', 'APPROVED', 'REJECTED', 'SENT_BACK', 'WITHDRAWN'].includes(query.status)) throw new AppError(400, 'Choose a valid request status.', { status: 'Choose a listed status.' });
+    filter.status = query.status;
+  }
+  if (query.employeeId) {
+    if (!mongoose.isValidObjectId(query.employeeId)) throw new AppError(400, 'Employee filter is invalid.', { employeeId: 'Choose a valid employee.' });
+    filter[employeeField] = query.employeeId;
+  }
+  const dateRange = inclusiveDateRange(query.from, query.to);
+  if (dateRange) filter.createdAt = dateRange;
+  return filter;
+};
+
+export async function listAllRequests(user, query = {}) {
+  if (!['HR', 'ADMIN'].includes(user.role)) throw new AppError(403, 'Only HR and Admin can browse organisation requests.');
+  const { page, size, sort } = pagination(query);
+  const filter = oversightFilter(query);
+  const [items, total] = await Promise.all([
+    Request.find(filter).populate('ownerId', 'name email role').sort(sort).skip((page - 1) * size).limit(size),
+    Request.countDocuments(filter),
+  ]);
+  return pageResult(items.map((item) => ({ ...publicRequest(item), ownerEmail: item.ownerId?.email, ownerRole: item.ownerId?.role })), total, { page, size });
+}
+
+export async function listAuditEvents(user, query = {}) {
+  if (!['HR', 'ADMIN'].includes(user.role)) throw new AppError(403, 'Only HR and Admin can browse the audit explorer.');
+  const { page, size } = pagination(query);
+  const dateRange = inclusiveDateRange(query.from, query.to);
+  const filter = {};
+  if (query.entityType) {
+    if (!['REQUEST', 'DELEGATION', 'MANAGER_CHANGE'].includes(query.entityType)) throw new AppError(400, 'Choose a valid audit category.', { entityType: 'Choose a listed category.' });
+    filter.entityType = query.entityType;
+  }
+  if (query.event) filter.event = String(query.event).slice(0, 80);
+  if (dateRange) filter.createdAt = dateRange;
+  if (query.employeeId) {
+    if (!mongoose.isValidObjectId(query.employeeId)) throw new AppError(400, 'Employee filter is invalid.', { employeeId: 'Choose a valid employee.' });
+    const [requests, changes, delegations] = await Promise.all([
+      Request.find({ ownerId: query.employeeId }).select('_id'),
+      ManagerChangeRequest.find({ employeeId: query.employeeId }).select('_id'),
+      Delegation.find({ $or: [{ delegatorId: query.employeeId }, { delegateId: query.employeeId }] }).select('_id'),
+    ]);
+    filter.$or = [
+      { entityType: 'REQUEST', entityId: { $in: requests.map((item) => item._id) } },
+      { entityType: 'MANAGER_CHANGE', entityId: { $in: changes.map((item) => item._id) } },
+      { entityType: 'DELEGATION', entityId: { $in: delegations.map((item) => item._id) } },
+    ];
+  }
+  const [items, total] = await Promise.all([
+    AuditEvent.find(filter).populate('actorId', 'name email').sort({ createdAt: -1 }).skip((page - 1) * size).limit(size),
+    AuditEvent.countDocuments(filter),
+  ]);
+  const idsByType = { REQUEST: [], MANAGER_CHANGE: [], DELEGATION: [] };
+  for (const event of items) idsByType[event.entityType]?.push(event.entityId);
+  const [requests, changes, delegations] = await Promise.all([
+    idsByType.REQUEST.length ? Request.find({ _id: { $in: idsByType.REQUEST } }).populate('ownerId', 'name email') : [],
+    idsByType.MANAGER_CHANGE.length ? ManagerChangeRequest.find({ _id: { $in: idsByType.MANAGER_CHANGE } }).populate('employeeId', 'name email') : [],
+    idsByType.DELEGATION.length ? Delegation.find({ _id: { $in: idsByType.DELEGATION } }).populate('delegatorId delegateId', 'name email') : [],
+  ]);
+  const requestsById = new Map(requests.map((item) => [String(item._id), item]));
+  const changesById = new Map(changes.map((item) => [String(item._id), item]));
+  const delegationsById = new Map(delegations.map((item) => [String(item._id), item]));
+  return pageResult(items.map((event) => {
+    const entityId = String(event.entityId);
+    const request = requestsById.get(entityId); const change = changesById.get(entityId); const delegation = delegationsById.get(entityId);
+    const entity = request ? { id: entityId, label: request.title, ownerName: request.ownerId?.name, ownerEmail: request.ownerId?.email } : change ? { id: entityId, label: 'Manager change', ownerName: change.employeeId?.name, ownerEmail: change.employeeId?.email } : delegation ? { id: entityId, label: 'Manager delegation', ownerName: delegation.delegatorId?.name, ownerEmail: delegation.delegatorId?.email } : { id: entityId, label: event.entityType, ownerName: undefined, ownerEmail: undefined };
+    return { id: id(event._id), entityType: event.entityType, entityId, event: event.event, comment: event.comment ?? '', actorId: event.actorId ? id(event.actorId._id) : null, actorName: event.actorId?.name ?? 'System', actorType: event.actorType ?? 'USER', onBehalfOfId: event.onBehalfOfId ? id(event.onBehalfOfId) : null, createdAt: event.createdAt, entity };
+  }), total, { page, size });
+}
+
+export async function getDashboard(user) {
+  const allStatuses = ['PENDING', 'APPROVED', 'REJECTED', 'SENT_BACK', 'WITHDRAWN'];
+  if (user.role === 'EMPLOYEE') {
+    const [total, counts, recent] = await Promise.all([
+      Request.countDocuments({ ownerId: user._id }),
+      Promise.all(allStatuses.map(async (status) => [status, await Request.countDocuments({ ownerId: user._id, status })])),
+      Request.find({ ownerId: user._id }).sort('-createdAt').limit(5),
+    ]);
+    return { scope: 'PERSONAL', totals: { total, byStatus: Object.fromEntries(counts), leaveBalance: user.leaveBalance }, recentRequests: recent.map(publicRequest), pendingApprovals: [] };
+  }
+  if (user.role === 'MANAGER') {
+    const reportIds = await User.find({ managerId: user._id, active: true }).select('_id');
+    const ownerIds = [user._id, ...reportIds.map((person) => person._id)];
+    const [total, counts, recent, inbox] = await Promise.all([
+      Request.countDocuments({ ownerId: { $in: ownerIds } }),
+      Promise.all(allStatuses.map(async (status) => [status, await Request.countDocuments({ ownerId: { $in: ownerIds }, status })])),
+      Request.find({ ownerId: { $in: ownerIds } }).populate('ownerId', 'name').sort('-createdAt').limit(5),
+      listApprovalInbox(user, { page: 1, size: 5, sort: '-createdAt' }),
+    ]);
+    return { scope: 'TEAM', totals: { total, byStatus: Object.fromEntries(counts), pendingApprovals: inbox.total, teamMembers: reportIds.length }, recentRequests: recent.map(publicRequest), pendingApprovals: inbox.items };
+  }
+  if (['HR', 'ADMIN'].includes(user.role)) {
+    const [total, counts, recent, pendingApprovals] = await Promise.all([
+      Request.countDocuments(),
+      Promise.all(allStatuses.map(async (status) => [status, await Request.countDocuments({ status })])),
+      Request.find().populate('ownerId', 'name').sort('-createdAt').limit(5),
+      user.role === 'ADMIN' ? listApprovalInbox(user, { page: 1, size: 5, sort: '-createdAt' }) : Promise.resolve({ items: [], total: 0 }),
+    ]);
+    return { scope: 'ORGANIZATION', totals: { total, byStatus: Object.fromEntries(counts), pendingApprovals: pendingApprovals.total }, recentRequests: recent.map(publicRequest), pendingApprovals: pendingApprovals.items };
+  }
+  throw new AppError(403, 'This role does not have a dashboard.');
 }
 
 export async function initializeApprovalEngine() {

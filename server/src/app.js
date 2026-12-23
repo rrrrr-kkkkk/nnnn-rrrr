@@ -16,6 +16,7 @@ import managerChangeRoutes from './routes/managerChangeRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import approvalRoutes from './routes/approvalRoutes.js';
 import delegationRoutes from './routes/delegationRoutes.js';
+import oversightRoutes from './routes/oversightRoutes.js';
 import { AppError } from './utils/AppError.js';
 
 export const app = express();
@@ -38,6 +39,7 @@ app.use('/api/v1/manager-change-requests', managerChangeRoutes);
 app.use('/api/v1/notifications', notificationRoutes);
 app.use('/api/v1/approvals', approvalRoutes);
 app.use('/api/v1/delegations', delegationRoutes);
+app.use('/api/v1/oversight', oversightRoutes);
 app.use((_req, _res, next) => next(new AppError(404, 'This endpoint was not found.')));
 app.use((error, _req, res, _next) => {
   const status = Number(error.status) || (error.code === 11000 ? 409 : error.name === 'ValidationError' ? 400 : 500);

@@ -1,6 +1,6 @@
 # ApproveIt
 
-ApproveIt is a leave and approval workflow app. This delivery includes **Milestones 1, 2 and 3**: authentication, request management, approvals, inboxes, delegation and automatic deadlines.
+ApproveIt is a leave and approval workflow app. This delivery includes **Milestones 1–4**: authentication, request management, approvals, organisation oversight, role-aware dashboards and notifications.
 
 ## Milestone 1 status
 
@@ -24,6 +24,8 @@ Milestone 1 setup and authentication remain available. The following Milestone 2
 - RTK Query data endpoints with cache invalidation, a shared `useDebounce` hook for user search, and server-backed sort controls for list screens.
 
 Milestone 3 adds sequential approval decisions, send back and resubmit, request timelines, Manager delegation, notifications, role scoped approval inboxes and deadline processing. Timed-out approval steps are automatically approved and the next step's timer begins. Workflow edits affect new submissions; existing requests keep their saved workflow snapshot and deadlines.
+
+Milestone 4 adds database-backed dashboards for Employees, Managers, HR and Admin; HR/Admin request oversight with filters; a cross-system audit explorer; central RTK Query state and typed toast methods. HR and Admin can open any organisation request and its complete history. Other request visibility remains owner/approver/delegate scoped.
 
 ## Requirements
 
@@ -266,6 +268,26 @@ Decision body:
 6. Edit a workflow after creating a pending request. Confirm that request keeps its old workflow version, steps and due timestamps. New requests use the new version.
 7. Confirm the owner, a named step approver and an active delegate can open request details. An unrelated user should get `403`; a non-approver should get `403` from the decision route. Protected routes without a token return `401`, and non-Admins cannot edit workflows (`403`).
 8. Sign in as a Manager or HR with a reporting Manager and submit a request. Its first approver should be their own reporting Manager. A request without an assigned reporting Manager should be blocked with a readable message.
+
+## Milestone 4: Dashboard and organisation oversight
+
+The role-aware dashboard is loaded from `GET /api/v1/oversight/dashboard`. Employee totals are personal; Manager totals cover direct reports and the Manager's own requests; HR/Admin totals cover the organisation. Manager and Admin dashboards also show approvals assigned to them. HR/Admin use All Requests and Audit Explorer for organisation-wide oversight.
+
+| Method and path | Access | Purpose |
+| --- | --- | --- |
+| `GET /oversight/dashboard` | Signed in | Live role-specific totals, recent requests and current approval tasks |
+| `GET /oversight/requests?page=1&size=12&type=LEAVE&status=PENDING&employeeId=...&from=2026-12-01&to=2026-12-31` | HR, Admin | Filter and paginate organisation requests by type, status, employee and submitted date |
+| `GET /oversight/audit?page=1&size=15&entityType=REQUEST&employeeId=...&event=REQUEST_STEP_APPROVED&from=...&to=...` | HR, Admin | Filter and paginate request, delegation and manager-change audit events |
+
+### Milestone 4 acceptance checks
+
+1. Sign in as Employee, Manager, HR and Admin. Confirm dashboard numbers come from the database and differ by role: Employee personal request status/balance; Manager direct team and assigned approvals; HR/Admin organisation request totals. Confirm recent request and inbox links open the right screens.
+2. As HR or Admin, open All Requests. Filter by Leave/WFH/Expense, each status, employee and submitted date range. Check multiple filters combine, Clear filters resets them, pagination stays within result pages, and an empty result has a clear state. Try an invalid employee ID and reversed dates via Postman; expect `400`.
+3. Open a request from All Requests and verify full workflow steps, actor names, comments, system auto-approval and timestamp history. An Employee or Manager outside that request should get `403`; HR and Admin can open it as oversight roles.
+4. As HR/Admin, open Audit Explorer. Filter request, delegation and manager-change events by employee, category, event name and date range. Open request history from a request event. Confirm system events say System and display their comment and timestamp. Empty results should remain readable.
+5. As Employee or Manager, call `GET /api/v1/oversight/requests` and `/oversight/audit`; expect `403`. Without a token, both return `401`. Dashboard endpoint requires authentication and returns only the current role's defined scope.
+6. Trigger an API validation error. Confirm the global error toast appears. Dispatch several success/error/warning/info toasts; confirm they stack, can be dismissed, and each disappears five seconds after it was added.
+7. Make an approval decision in one browser and verify the notification bell refreshes its unread count and latest items; open a notification and check it becomes read. Refresh any signed-in page and confirm auth profile restoration.
 
 ## Environment settings
 

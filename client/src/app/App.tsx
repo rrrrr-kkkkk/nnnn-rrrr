@@ -15,6 +15,8 @@ const PlaceholderPage = lazy(() => import('../features/shell/PlaceholderPage'));
 const ApprovalWorkspacePage = lazy(() => import('../features/approvalWorkspace/ApprovalWorkspacePage').then((module) => ({ default: module.ApprovalWorkspacePage })));
 const ApprovalInboxPage = lazy(() => import('../features/approvals/ApprovalInboxPage').then((module) => ({ default: module.ApprovalInboxPage })));
 const DelegationsPage = lazy(() => import('../features/approvals/DelegationsPage').then((module) => ({ default: module.DelegationsPage })));
+const AllRequestsPage = lazy(() => import('../features/oversight/AllRequestsPage').then((module) => ({ default: module.AllRequestsPage })));
+const AuditExplorerPage = lazy(() => import('../features/oversight/AuditExplorerPage').then((module) => ({ default: module.AuditExplorerPage })));
 
 export function App() {
   const dispatch = useAppDispatch();
@@ -44,18 +46,12 @@ export function App() {
         <Route path="/workflows" element={user?.role === 'ADMIN' ? <Suspense fallback={<LoadingPage />}><ApprovalWorkspacePage kind="workflows" /></Suspense> : user ? <Navigate to="/unauthorized" replace /> : <Navigate to="/login" replace />} />
         <Route path="/users" element={user?.role === 'ADMIN' ? <Suspense fallback={<LoadingPage />}><ApprovalWorkspacePage kind="users" /></Suspense> : user ? <Navigate to="/unauthorized" replace /> : <Navigate to="/login" replace />} />
         <Route path="/manager-requests" element={user?.role === 'ADMIN' ? <Suspense fallback={<LoadingPage />}><ApprovalWorkspacePage kind="manager-requests" /></Suspense> : user ? <Navigate to="/unauthorized" replace /> : <Navigate to="/login" replace />} />
-        <Route path="/all-requests" element={user ? <RolePage allowed={['HR', 'ADMIN']} page="All Requests" milestone="Milestone 4" /> : <Navigate to="/login" replace />} />
-        <Route path="/audit" element={user ? <RolePage allowed={['HR', 'ADMIN']} page="Audit Explorer" milestone="Milestone 4" /> : <Navigate to="/login" replace />} />
+        <Route path="/all-requests" element={user && ['HR', 'ADMIN'].includes(user.role) ? <Suspense fallback={<LoadingPage />}><AllRequestsPage /></Suspense> : user ? <Navigate to="/unauthorized" replace /> : <Navigate to="/login" replace />} />
+        <Route path="/audit" element={user && ['HR', 'ADMIN'].includes(user.role) ? <Suspense fallback={<LoadingPage />}><AuditExplorerPage /></Suspense> : user ? <Navigate to="/unauthorized" replace /> : <Navigate to="/login" replace />} />
         <Route path="/unauthorized" element={<Suspense fallback={<LoadingPage />}><PlaceholderPage page="Access restricted" milestone="You don't have permission to open this page." /></Suspense>} />
         <Route path="*" element={<Suspense fallback={<LoadingPage />}><PlaceholderPage page="Page not found" milestone="The link may be incorrect or the page may have moved." /></Suspense>} />
       </Route>
     </Routes>
     <ToastViewport />
   </>;
-}
-
-function RolePage({ allowed, page, milestone }: { allowed: import('../app/services/api').Role[]; page: string; milestone: string }) {
-  const user = useAppSelector((state) => state.session.user);
-  if (!user || !allowed.includes(user.role)) return <Navigate to="/unauthorized" replace />;
-  return <Suspense fallback={<LoadingPage />}><PlaceholderPage page={page} milestone={milestone} /></Suspense>;
 }

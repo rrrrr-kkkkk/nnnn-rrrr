@@ -16,6 +16,7 @@
 .dashboard-stat__icon svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; }
 .dashboard-stat__value { grid-column: 1; grid-row: 2; align-self: end; color: #202545; font-size: 1.42rem; line-height: 1.12; letter-spacing: -.035em; }
 .dashboard-stat__note { grid-column: 1 / -1; align-self: end; overflow: hidden; color: #737b96; font-size: .64rem; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.dashboard-status-counts { padding: 10px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 1px solid #e0e4ef; border-radius: 10px; background: #fff; }.dashboard-status-counts h2 { margin: 0 auto 0 0; color: #59617d; font-size: .68rem; }.dashboard-status-counts > div { min-width: 76px; padding: 5px 8px; display: flex; justify-content: space-between; gap: 8px; border-radius: 7px; background: #f5f6fa; color: #6c748e; font-size: .59rem; }.dashboard-status-counts b { color: #333b5b; font-size: .66rem; }
 .dashboard-lower { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(270px, .95fr); align-items: start; gap: 14px; }
 .dashboard-panel { min-width: 0; padding: 14px 15px; border: 1px solid #e0e4ef; border-radius: 12px; background: #fff; box-shadow: 0 1px 3px #202a4a08; }
 .dashboard-panel__heading { min-height: 20px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }

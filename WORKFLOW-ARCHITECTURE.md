@@ -2,7 +2,7 @@
 
 This document records the supplied workflow requirements and the latest agreed rules for later implementation. Duration bands and timeout lengths will live in database workflow configuration, rather than constants buried in code.
 
-> **Current delivery scope: Milestones 1, 2 and 3.** Authentication, Admin workflow configuration, reporting-line and leave balance management, request submission/tracking, approval decisions, delegation, timeout execution, approval inboxes, request timeline and notifications are implemented. Requests snapshot the workflow version at submission, so later edits apply to new requests only.
+> **Current delivery scope: Milestones 1–4.** Authentication, Admin workflow configuration, reporting-line and leave balance management, request submission/tracking, approval decisions, delegation, timeout execution, approval inboxes, request timeline, role-specific dashboards, HR/Admin request oversight and audit explorer are implemented. Requests snapshot the workflow version at submission, so later edits apply to new requests only.
 
 ## Stack and UI structure
 
@@ -111,6 +111,14 @@ Approval actions use a conditional update on request ID, expected status, expect
 
 6. **Deadline execution:** the server scheduler checks every five seconds. It processes only still-pending current steps and advances through the saved request snapshot; a conditional database update prevents a simultaneous manual action from being applied twice.
 
+## Milestone 4 dashboard and oversight
+
+The dashboard API returns a scope derived from the authenticated role. Employee data contains own request counts and recent requests plus leave balance. Manager data covers the Manager and direct active reports, and includes approvals currently assigned to the Manager or active delegate. HR/Admin see organisation-wide request counts; Admin additionally sees their own pending approval inbox. All aggregates are computed from MongoDB.
+
+The oversight API is HR/Admin-only. Request filters combine type, status, owner and submitted timestamp bounds. Audit Explorer covers request, delegation and manager-change records; it filters by category, event, employee and timestamp. Employee filtering maps to request owners, manager-change employees and either side of a delegation. Invalid dates, reversed ranges, IDs and enum values return `400`. Requests and audit records use server pagination. HR/Admin detail access remains available so they can inspect any request's complete timeline; other roles retain owner/involved access.
+
+Redux Toolkit holds the session, toasts and RTK Query cache for server-backed features. The shared typed toast service has success, error, warning and info methods. Error API responses dispatch a toast centrally. Toast items queue, can be dismissed and expire five seconds after each item is added. The notification bell uses RTK Query invalidation on approval decisions and polls as a fallback.
+
 ## Screens implemented
 
-Login/register; role-aware dashboard; My Requests and dynamic request form; request detail with stepper and audit history; approval inbox; Manager delegation; Admin Workflow Builder, Users and Manager Requests; notifications and reusable loading/empty/error states. Organization-wide request browsing and a separate Audit Explorer are not part of this milestone. Tables adapt for mobile. Dark mode uses the same semantic SCSS tokens.
+Login/register; role-aware dashboard; My Requests and dynamic request form; request detail with stepper and audit history; approval inbox; Manager delegation; Admin Workflow Builder, Users and Manager Requests; HR/Admin All Requests and Audit Explorer; notifications and reusable loading/empty/error states. Tables adapt for mobile. Dark mode uses the same semantic SCSS tokens.
